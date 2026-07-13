@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Connoisseurd</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Screen 1: Landing -->
+  <main id="screen-landing" class="screen landing active">
+    <div class="landing__content">
+      <h1 class="landing__logo">Connoisseurd <span class="landing__logo-emoji">🎨</span></h1>
+      <p class="landing__tagline">Rate 20 masterpieces completely blind.</p>
+      <br>
+      <p class="landing__detail">No artist names. No context. Just you and the canvas. Let your gut decide, then discover the story behind the art.</p>
+      <button id="btn-start" class="btn btn--primary landing__start-btn">Begin Session</button>
+    </div>
+  </main>
+
+  <!-- Screen 2: The Painting (Blind) -->
+  <section id="screen-painting" class="screen painting-screen">
+    <div class="painting__progress">
+      <div id="progress-bar" class="painting__progress-bar" style="width: 0%"></div>
+    </div>
+    <div id="painting-counter" class="painting__counter">1 / 20</div>
+    
+    <div class="painting__image-container">
+      <div id="image-loading" class="painting__image-loading">
+        <div class="spinner"></div> Loading masterpiece...
+      </div>
+      <img id="current-painting" class="painting__image" src="" alt="Painting to rate">
+    </div>
+
+    <div class="rating-section">
+      <p class="rating__prompt">What is your gut reaction?</p>
+      <p class="rating__keyboard-hint">Press 1-9 to rate</p>
+      
+      <div class="rating__slider-container">
+        <div id="primary-rating-display" class="rating__value-display">-</div>
+        <input type="range" min="1" max="10" step="1" value="5" class="rating__slider" id="primary-rating-slider">
+      </div>
+
+      <button id="btn-toggle-advanced" class="rating__advanced-toggle">
+        Advanced Axes <span class="chevron">▼</span>
+      </button>
+      
+      <div id="advanced-panel" class="rating__advanced">
+        <!-- JS will populate axes (Beauty, Emotion, Craft, Intrigue, Impact) -->
+        <div id="advanced-axes-container"></div>
+      </div>
+
+      <button id="btn-lock-in" class="btn btn--primary rating__submit">Lock it in</button>
+    </div>
+  </section>
+
+  <!-- Screen 3: The Reveal -->
+  <section id="screen-reveal" class="screen reveal-screen">
+    <div class="reveal__content">
+      <img id="reveal-painting" class="reveal__painting-small" src="" alt="">
+      
+      <!-- Grouped Scorecard -->
+      <div class="reveal__scorecard">
+        <div class="reveal__score-half">
+          <span class="reveal__score-label">Your Rating</span>
+          <span id="reveal-user-rating" class="reveal__score-value highlight">-</span>
+        </div>
+        <div class="reveal__score-half">
+          <span class="reveal__score-label">Community Avg</span>
+          <span id="reveal-community-avg" class="reveal__score-value">-</span>
+          <span id="reveal-community-total" class="reveal__community-count">0 ratings</span>
+        </div>
+      </div>
+
+      <!-- Vertical Histogram -->
+      <div class="reveal__community-graph">
+        <div class="reveal__community-header">Rating Distribution</div>
+        <div id="reveal-histogram" class="reveal__histogram">
+          <!-- JS populates vertical columns -->
+        </div>
+      </div>
+      
+      <div class="reveal__info">
+        <h2 id="reveal-title" class="reveal__title">Painting Title</h2>
+        <div id="reveal-artist" class="reveal__artist">Artist Name</div>
+        
+        <div class="reveal__meta">
+          <span id="reveal-year" class="reveal__meta-tag">Year</span>
+          <span id="reveal-movement" class="reveal__meta-tag">Movement</span>
+          <span id="reveal-medium" class="reveal__meta-tag">Medium</span>
+        </div>
+      </div>
+
+      <div class="reveal__story">
+        <p id="reveal-killer" class="reveal__story-killer"></p>
+        
+        <div class="reveal__axis-section">
+          <!-- Context Axis -->
+          <div class="reveal__axis-item" id="reveal-axis-context-container">
+            <div class="reveal__axis-header">
+              <span class="reveal__axis-title">Context & History</span>
+            </div>
+            <p id="reveal-axis-context" class="reveal__axis-text"></p>
+          </div>
+          
+          <!-- Craft Axis -->
+          <div class="reveal__axis-item" id="reveal-axis-craft-container">
+            <div class="reveal__axis-header">
+              <span class="reveal__axis-title">Craft & Technique</span>
+              <span class="reveal__axis-avg" id="reveal-avg-craft"></span>
+            </div>
+            <p id="reveal-axis-craft" class="reveal__axis-text"></p>
+          </div>
+
+          <!-- Emotion Axis -->
+          <div class="reveal__axis-item" id="reveal-axis-emotion-container">
+            <div class="reveal__axis-header">
+              <span class="reveal__axis-title">Emotion & Meaning</span>
+              <span class="reveal__axis-avg" id="reveal-avg-emotion"></span>
+            </div>
+            <p id="reveal-axis-emotion" class="reveal__axis-text"></p>
+          </div>
+          
+          <!-- Other Community Axes -->
+          <div class="reveal__axis-item" id="reveal-axis-others-container">
+             <div class="reveal__axis-header">
+              <span class="reveal__axis-title">Other Community Averages</span>
+            </div>
+            <p class="reveal__axis-text">
+              <strong>Beauty:</strong> <span id="reveal-avg-beauty"></span> &nbsp;|&nbsp; 
+              <strong>Intrigue:</strong> <span id="reveal-avg-intrigue"></span> &nbsp;|&nbsp; 
+              <strong>Impact:</strong> <span id="reveal-avg-impact"></span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-next" class="btn btn--primary reveal__next">Next Painting</button>
+    </div>
+  </section>
+
+  <!-- Screen 4: Summary -->
+  <section id="screen-summary" class="screen summary-screen">
+    <div class="summary__content">
+      <div class="summary__header">
+        <h2 class="summary__title">Your Exhibition</h2>
+        <p class="summary__subtitle">Here is your revealed taste profile.</p>
+      </div>
+
+      <div class="summary__stats">
+        <div class="summary__stat">
+          <div id="stat-avg" class="summary__stat-value">-</div>
+          <div class="summary__stat-label">AVERAGE</div>
+        </div>
+        <div class="summary__stat">
+          <div id="stat-highest" class="summary__stat-value">-</div>
+          <div class="summary__stat-label">HIGHEST</div>
+        </div>
+        <div class="summary__stat">
+          <div id="stat-lowest" class="summary__stat-value">-</div>
+          <div class="summary__stat-label">LOWEST</div>
+        </div>
+      </div>
+
+      <div class="summary__paintings" id="summary-list">
+        <!-- JS populates list here -->
+      </div>
+      
+      <div class="summary__actions">
+        <button id="btn-share" class="btn btn--primary">Share Taste Profile</button>
+        <button id="btn-restart" class="btn" style="background: var(--bg-elevated); color: var(--text-primary);">Play Again</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
