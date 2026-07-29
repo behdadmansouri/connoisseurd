@@ -231,6 +231,28 @@ check('nothing is fetched from a third-party origin at load', () => {
   assert(external.length === 0, `external references: ${external.join(', ')}`);
 });
 
+check('no em dashes in anything authored here', () => {
+  // House rule, and easy to reintroduce without noticing. data/credits.json is
+  // exempt: it is upstream Commons attribution text, and rewriting it would
+  // falsify the credit.
+  const roots = ['app.js', 'index.html', 'style.css', 'AGENTS.md', 'TODO.md'];
+  const dirs = ['docs', 'scripts', 'tests', 'memory'];
+  const files = [
+    ...roots.map((f) => path.join(ROOT, f)),
+    path.join(ROOT, 'data', 'paintings.source.json'),
+    path.join(ROOT, 'data', 'paintings.js'),
+    ...dirs.flatMap((d) =>
+      fs.existsSync(path.join(ROOT, d))
+        ? fs.readdirSync(path.join(ROOT, d)).filter((f) => /\.(js|md|json)$/.test(f)).map((f) => path.join(ROOT, d, f))
+        : []
+    )
+  ];
+  // Built from the codepoint so this file does not fail its own check.
+  const EM_DASH = String.fromCharCode(0x2014);
+  const offenders = files.filter((f) => fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes(EM_DASH));
+  assert(offenders.length === 0, `em dash in: ${offenders.map((f) => path.relative(ROOT, f)).join(', ')}`);
+});
+
 check('the five rating sliders are built from ADVANCED_AXES', () => {
   const sliders = [...document.querySelectorAll('.rating__advanced-slider')].map((s) => s.dataset.axis);
   assert(sliders.length === C.ADVANCED_AXES.length, `${sliders.length} sliders`);

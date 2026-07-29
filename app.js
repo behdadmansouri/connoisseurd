@@ -397,7 +397,9 @@ function loadCurrentPainting() {
   });
 
   els.counter.textContent = `${state.currentIndex + 1} / ${state.deck.length}`;
-  els.progressBar.style.width = `${(state.currentIndex / state.deck.length) * 100}%`;
+  // Track the counter beside it. v0.4 divided by the raw index, so the bar sat
+  // at 90% while the counter read 10 / 10.
+  els.progressBar.style.width = `${((state.currentIndex + 1) / state.deck.length) * 100}%`;
 
   els.image.classList.remove('loaded');
   els.bgBlur.classList.remove('loaded');
@@ -499,7 +501,7 @@ function renderCalibration(val) {
   els.calibrationThumbs.innerHTML = matches
     .map(
       (p) =>
-        `<img src="${escapeHtml(p.image)}" class="rating__calibration-thumb" alt="${escapeHtml(p.title)}" title="${escapeHtml(p.title)} — ${escapeHtml(p.artist)}">`
+        `<img src="${escapeHtml(p.image)}" class="rating__calibration-thumb" alt="${escapeHtml(p.title)}" title="${escapeHtml(p.title)}, ${escapeHtml(p.artist)}">`
     )
     .join('');
   els.calibrationContainer.classList.remove('hidden');

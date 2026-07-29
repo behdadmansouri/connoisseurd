@@ -2,32 +2,82 @@
 
 An art-rating web app. "Letterboxd for paintings" meets neal.fun.
 
-## Architecture (v0.1)
+Rate famous paintings blind, one at a time, then get told what you were looking
+at and what your ratings say about your taste.
 
-Static site. No backend, no framework, no build step.
+## Architecture (v0.5)
+
+Static site. No backend, no framework, no build step, no runtime dependencies.
+Open `index.html` directly or run `npm run serve`.
 
 | File | Purpose | Created |
 |---|---|---|
 | index.html | Page structure and entry point | 2026-07-13 |
-| style.css | Dark premium design system | 2026-07-13 |
-| app.js | Core logic (rating, reveal, navigation) | 2026-07-13 |
-| data/paintings.json | 20 curated paintings with metadata and explanations | 2026-07-13 |
+| style.css | Design system, dark and light palettes | 2026-07-13 |
+| app.js | Rating flow, reveal, taste profile, persistence | 2026-07-13 |
+| data/paintings.source.json | Hand-authored painting content. **Edit this one.** | 2026-07-28 |
+| data/paintings.js | Generated. Loaded by the page. Do not hand-edit. | 2026-07-20 |
+| data/sources.json | Painting id to Wikimedia Commons file title | 2026-07-28 |
+| data/credits.json | Generated. License and attribution per image. | 2026-07-28 |
+| data/images/ | 23 width-capped JPEGs, named by painting id | 2026-07-28 |
+| assets/fonts.css | Generated. Self-hosted Inter and Outfit. | 2026-07-28 |
+| scripts/generate_data.js | Builds paintings.js from the source file | 2026-07-28 |
+| scripts/fetch_images.js | Downloads and verifies images from Commons | 2026-07-28 |
+| scripts/fetch_fonts.js | Downloads the webfonts | 2026-07-28 |
+| scripts/serve.js | Local static server | 2026-07-28 |
+| tests/test.js | Full suite, run with `npm test` | 2026-07-20 |
+| docs/requirements.md | Product requirements | 2026-07-13 |
+| docs/roadmap.md | Version plan | 2026-07-13 |
+
+## Commands
+
+```bash
+npm test      # 58 assertions: data integrity, markup, profile maths, full flow
+npm run serve # http://localhost:3000
+npm run data  # regenerate data/paintings.js after editing the source file
+npm run images # refetch images (--force to overwrite, --only <id> for one)
+```
 
 ## Design Principles
 
 - Blind-first: paintings shown without context, rated before reveal
-- Painting takes 70%+ of viewport
-- Dark mode default, gallery aesthetic
-- Mobile-first responsive
+- The painting owns the screen. On landscape viewports the controls sit in a
+  side column so the artwork keeps the full height.
+- Progressive depth: one killer sentence, then six axis sections on demand
+- Dark by default, with a persisted three-state theme toggle
+- Offline-first: no third-party requests at any point, works from `file://`
+- Instant reversible actions over confirmation dialogs
 - No em dashes anywhere
-- Progressive depth for explanations (1 sentence, 2-3 more, full paragraph)
+
+## Rules that are easy to break by accident
+
+**Never hand-edit `data/paintings.js`.** It is generated. Edit
+`data/paintings.source.json` and run `npm run data`. The test suite fails if the
+two are out of sync.
+
+**Never point `data/sources.json` at a non-free image.** The app ships its
+images, so a non-free source is a redistribution problem, not just an
+attribution one. `scripts/fetch_images.js` refuses anything that is not public
+domain or CC, and a test asserts every shipped image has a free license.
+
+**Community numbers are authored, not simulated.** `criticRating`, the five
+axis averages and `polarization` are hand-set per painting in the source file.
+An earlier version generated them with `Math.random()`, which made the
+"Art Critics" score on the reveal scorecard meaningless and different on every
+build. Generation is deterministic; rebuilding without editing the source
+produces a byte-identical file.
+
+**Entrance animations must not own the resting state.** Animate *from* hidden
+with the stagger in the keyframes. Setting `opacity: 0` as the base style and
+relying on the animation to turn it on means one skipped animation blanks the
+screen.
 
 ## Data Sources
 
-- Images: Wikimedia Commons (public domain)
-- Metadata: Wikidata + Wikipedia
-- Explanations: AI-generated at build time, hand-reviewed
+- Images: Wikimedia Commons, public domain only, attribution in `data/credits.json`
+- Metadata: Wikidata and Wikipedia
+- Explanations: written by hand, one per axis per painting
 
 ## Deployment
 
-Static files. GitHub Pages or Netlify.
+Static files. GitHub Pages or Netlify. Nothing to build.

@@ -1,32 +1,73 @@
 # Connoisseurd 🎨 - Product Requirements
 
 ## Vision
-A highly visual, engaging web application that lets users blind-rate famous paintings. It combines the aesthetic tracking of Letterboxd with the simple, addictive gut-reaction mechanics of a Neal.fun game.
+A highly visual web app for blind-rating famous paintings. It combines the
+taste-tracking of Letterboxd with the gut-reaction mechanics of a neal.fun toy.
 
 ## Core Philosophy
-- **Blind-First**: Users must rate paintings purely on their gut reaction before seeing the artist, title, or context. The art speaks for itself.
-- **Progressive Depth**: Explanations start with a punchy "Killer Sentence," expanding into deeper, axis-based context if the user wants it. No textbook dumps.
-- **Premium Aesthetic**: The app must feel like a modern, high-end gallery. Dark/Light mode support, high-contrast typography, and smooth micro-animations.
+- **Blind-first**: rate purely on gut reaction, before seeing artist, title or
+  context. The art speaks for itself.
+- **Progressive depth**: one punchy killer sentence, expanding into six axis
+  sections on demand. No textbook dumps.
+- **Premium aesthetic**: a modern gallery. Dark and light, high-contrast type,
+  smooth micro-animations, the painting owning the screen.
+- **The payoff is self-knowledge**, not a score. The point of rating twenty
+  paintings is finding out something about yourself at the end.
 
-## Feature Requirements (v0.x Series)
+## Feature Requirements
 
-### Rating Mechanics
-1. **Primary Rating**: 1-10 slider. Tactile, satisfying, and keyboard accessible (1-9).
-2. **Advanced Axes**: Users can expand an optional panel to rate specific dimensions inspired by ACX taste experiments:
-   - *Technical Skill / Craft*
-   - *Beauty / Aesthetics*
-   - *Emotion / Impact*
-   - *Meaning / Intellectual*
-   - *Originality / Intrigue*
-   *(Note: These axes will be mapped exactly to ACX definitions and require tooltips for clarity).*
+### Rating mechanics
+1. **Primary rating**: 1-10 slider. Keyboard accessible (1-9, 0 for ten, Enter
+   to submit).
+2. **Advanced axes**: an optional panel of five ACX-inspired dimensions, each a
+   slider with a tooltip definition:
+   - *Craft*: how hard would this be to make?
+   - *Beauty*: how pleasing is it to look at, setting aside meaning?
+   - *Emotion*: how strongly does it make you feel something?
+   - *Intrigue*: how strange or original is it?
+   - *Impact*: how much does it matter?
+3. **Calibration**: while dragging, show other paintings you gave the same
+   score, drawn from the whole saved profile rather than the current round.
 
-### Reveal & Community Comparison
-1. **Scorecard**: The user's primary rating is directly compared to the simulated community average.
-2. **Distribution Graph**: A beautiful, soft area chart (connected graph) showing the full normal distribution of community votes, rather than chunky horizontal or vertical bars.
-3. **Advanced Axes Averages**: The user's advanced ratings are directly compared to the community's advanced averages.
-4. **Content Highlighting**: The artist's name should be visually highlighted within the explanation text to make unfamiliar names (e.g., Gentileschi) easier to parse.
+### Reveal
+1. **Scorecard**: your rating against the community average and the critical
+   consensus. The public/critic gap is the interesting part and must be
+   authored per painting, never generated.
+2. **Distribution graph**: a soft area curve of the full community vote, with
+   your rating marked. The curve's *shape* has to carry information: consensus
+   works get a tight spike, polarizing works get a visible bimodal split.
+3. **Axis comparison**: where you rated an axis, show your score against the
+   community's for that axis.
+4. **Content highlighting**: the artist's name is highlighted in the prose so
+   unfamiliar names are easy to parse.
+5. **Every axis section has real, specific text.** Generic filler is worse than
+   showing nothing.
 
-### Future/Backend Features (v1.0+)
-1. **User Accounts**: Ability to log in and save taste profiles permanently.
-2. **Algorithmic Feed**: Instead of purely random paintings, an algorithm serves paintings based on fame, personal taste, or "unseen" status.
-3. **The "Letterboxd" Experience**: Ability to search for paintings users have seen in real life and log them to their profile.
+### Taste profile
+Computed from the saved profile, no backend:
+1. **Archetype**: a single label with the number behind it (Contrarian,
+   Enthusiast, Hard Marker, Critic, Populist, Calibrated Eye).
+2. **Hottest take**: the largest gap between you and the crowd.
+3. **Critics or crowd**: whether your ordering tracks critical or popular
+   opinion. If it tracks neither, say so rather than picking the less negative
+   correlation.
+4. **Movement and era affinity**: reported only where there are enough samples
+   to mean anything.
+5. **Axis lean**: which dimensions you reward relative to your own average.
+
+### Persistence
+1. Ratings survive a reload. Rounds are ten paintings, dealt unseen-first.
+2. Erasing the profile is instant and fully reversible, with no confirmation
+   dialog and no countdown on the undo.
+
+### Non-functional
+1. **No third-party requests at any point.** Fonts and images are local; the
+   app works offline and from `file://`.
+2. **Free-licensed images only.** The app redistributes what it ships.
+3. **Zoom is never disabled.** It is an app about looking closely at paintings.
+4. Honest numbers: any figure shown must agree with the graph beside it.
+
+## Future / backend (v1.0+)
+1. **User accounts**: taste profiles that survive a device change.
+2. **Algorithmic feed**: serve paintings by fame, taste, or unseen status.
+3. **The Letterboxd experience**: search for and log paintings seen in real life.
