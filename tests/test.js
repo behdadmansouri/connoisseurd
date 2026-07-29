@@ -198,6 +198,21 @@ check('data/paintings.js is regenerated from its source', () => {
   execFileSync('node', [path.join(ROOT, 'scripts', 'generate_data.js'), '--check'], { cwd: ROOT });
 });
 
+check('the set is big enough for more than one round of variety', () => {
+  assert(PAINTINGS.length >= C.ROUND_SIZE * 3, `only ${PAINTINGS.length} paintings`);
+});
+
+check('every painting carries its attribution into the page', () => {
+  // credits.json cannot be read at runtime without a fetch, which would break
+  // the file:// case, so the credit is baked into paintings.js at build time.
+  PAINTINGS.forEach((p) => {
+    assert(p.credit, `${p.id} has no embedded credit`);
+    assert(p.credit.license, `${p.id} credit has no license`);
+    assert(/^https:\/\//.test(p.credit.source), `${p.id} credit source is not a URL`);
+    assert(p.credit.author !== 'anonymous', `${p.id} shows the raw Commons "anonymous"`);
+  });
+});
+
 check('every image is credited with a free license', () => {
   const credits = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'credits.json'), 'utf8'));
   PAINTINGS.forEach((p) => {
@@ -488,6 +503,13 @@ async function runFlow() {
     }
   });
 
+  check('the reveal names the image source', () => {
+    const credit = document.getElementById('reveal-credit');
+    assert(/Wikimedia Commons/.test(credit.textContent), `credit read "${credit.textContent}"`);
+    assert(credit.querySelector('a[href^="https://"]'), 'credit has no source link');
+    assert(new RegExp(firstPainting.credit.license, 'i').test(credit.textContent), 'license not shown');
+  });
+
   check('the deep dive renders one section per axis plus context', () => {
     const items = document.querySelectorAll('#reveal-axis-section .reveal__axis-item');
     assert(items.length === C.ADVANCED_AXES.length + 1, `rendered ${items.length} sections`);
@@ -588,6 +610,28 @@ async function runFlow() {
   check('the saved profile survives a reload', () => {
     const reloaded = C.loadProfile();
     assert(Object.keys(reloaded.ratings).length === C.ROUND_SIZE, 'ratings did not persist');
+  });
+
+  group('About panel');
+
+  check('the about panel starts collapsed and toggles', () => {
+    const panel = document.getElementById('about-panel');
+    const btn = document.getElementById('btn-about');
+    assert(panel.hasAttribute('hidden'), 'about panel was open on load');
+    btn.dispatchEvent(new window.Event('click'));
+    assert(!panel.hasAttribute('hidden'), 'about panel did not open');
+    assert(btn.getAttribute('aria-expanded') === 'true', 'aria-expanded not updated');
+    btn.dispatchEvent(new window.Event('click'));
+    assert(panel.hasAttribute('hidden'), 'about panel did not close again');
+  });
+
+  check('the about panel explains the loop without naming a painting', () => {
+    // It sits on the landing screen, so anything concrete about a specific
+    // work would spoil a blind rating before the user has made one.
+    const text = document.getElementById('about-panel').textContent;
+    assert(text.length > 300, 'about text is too thin to be useful');
+    const spoilers = PAINTINGS.filter((p) => text.includes(p.title) || text.includes(p.artist));
+    assert(spoilers.length === 0, `about panel names ${spoilers.map((p) => p.id).join(', ')}`);
   });
 
   group('Theme');

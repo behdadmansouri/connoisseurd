@@ -21,7 +21,50 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const SOURCE_PATH = path.join(ROOT, 'data', 'paintings.source.json');
+const CREDITS_PATH = path.join(ROOT, 'data', 'credits.json');
 const OUT_PATH = path.join(ROOT, 'data', 'paintings.js');
+
+/**
+ * Folds the image credit into each painting.
+ *
+ * Attribution has to reach the page, and the page cannot read credits.json at
+ * runtime: a fetch would break the file:// case that the whole data-as-a-script
+ * arrangement exists to support. So it is baked in here instead.
+ *
+ * Most of the set is public domain, where naming the source is courtesy. At
+ * least one image is CC BY, where it is a licence condition, and the UI cannot
+ * tell the difference at a glance. Carry both.
+ */
+function creditFor(credits, id) {
+  const c = credits[id];
+  if (!c) throw new Error(`no credit entry for ${id}. Run: npm run images`);
+
+  const decode = (s) =>
+    String(s || '')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#0?39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .trim();
+
+  // The Artist field is free-form wiki markup, so stripping the tags leaves
+  // the link text behind: a Flickr credit arrives as "Tulip Hysteria / Go to
+  // albums". Drop the trailing navigation phrases and wiki user cruft.
+  const author = decode(c.artist)
+    .replace(/\s*\/\s*(go to|see|view)\b.*$/i, '')
+    .replace(/\s*\((talk|user)\)\s*$/i, '')
+    .replace(/^User:/i, '')
+    .trim();
+
+  return {
+    license: c.license,
+    // "anonymous" is the Commons convention for an unknown hand and reads
+    // badly under a 3,400-year-old tomb painting.
+    author: !author || author.toLowerCase() === 'anonymous' ? 'Unknown artist' : author,
+    source: c.descriptionUrl
+  };
+}
 
 /**
  * Turns an average and a polarization score into a plausible 1-10 histogram.
@@ -108,6 +151,7 @@ function meanOf(dist) {
 
 function build() {
   const source = JSON.parse(fs.readFileSync(SOURCE_PATH, 'utf8'));
+  const credits = JSON.parse(fs.readFileSync(CREDITS_PATH, 'utf8'));
 
   const paintings = source.map((p) => {
     const { average, totalRatings, polarization, axes } = p.community;
@@ -134,7 +178,8 @@ function build() {
         distribution,
         axes
       },
-      story: p.story
+      story: p.story,
+      credit: creditFor(credits, p.id)
     };
   });
 

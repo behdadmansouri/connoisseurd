@@ -1,5 +1,21 @@
 # Completed work
 
+## v0.6 (2026-07-29)
+
+- Grew the set from 23 to 40 paintings. Chosen to widen what the taste profile
+  can actually measure, not just to add volume: Nebamun and Fan Kuan give it a
+  pre-1400 and a non-Western anchor, Rococo/Neoclassicism/Realism/Symbolism/
+  Tonalism fill movement gaps, and several were picked for a wide public/critic
+  gap so that axis has signal.
+- Image attribution renders on every reveal, folded into paintings.js at build
+  time because a runtime fetch of credits.json would break `file://`. One image
+  is CC BY, where crediting is a condition rather than a courtesy.
+- Landing screen gained a collapsed "how this works" panel.
+- Taste profile can be saved as a 1200x630 PNG drawn on canvas, keeping the
+  zero-runtime-dependency rule.
+- Extracted `lifetimeEntries()`; the same profile-to-entries mapping had been
+  written inline in three places.
+
 ## v0.5 (2026-07-29)
 
 - Rebuilt the image pipeline. `setup_images.js` had hotlinked

@@ -14,21 +14,32 @@
   - localStorage persistence, unseen-first ten-painting rounds, working share, manual theme toggle, self-hosted fonts.
   - Test suite went from 3 assertions to 58.
 
-## Next up (v0.6)
+- **v0.6**: Content and sharing. *(Completed 2026-07-29)*
+  - Grew the set from 23 to 40 paintings, each with six authored paragraphs and
+    seven authored scores. The additions deliberately widen the range the
+    profile can measure: Ancient Egypt and Song-dynasty China at one end,
+    Rococo, Neoclassicism, Realism, Symbolism and Tonalism filling gaps in the
+    middle, and works chosen for a large public/critic gap (Olympia at 7.0
+    against 9.5) so the critic-vs-crowd axis has something to detect.
+  - Image attribution now renders on every reveal, baked in at build time.
+  - Landing screen gained a collapsed "how this works" panel.
+  - Taste profile can be saved as a 1200x630 PNG, drawn on canvas so the app
+    keeps its zero runtime dependencies.
+
+## Next up (v0.7)
 
 Small, shippable, no backend required.
 
 - **Deploy to GitHub Pages.** The only thing between this and a public URL is
   pushing it. Nothing needs building.
-- **An "about the philosophy" panel** on the landing screen, Wordle-style, for
-  first-time visitors. Carried over from the v0.3 plan and still unbuilt. Keep
-  it behind a link: the landing screen is deliberately sparse.
-- **More paintings.** 23 is enough for two rounds before repeats start. The
-  content pipeline is the bottleneck, not the code: each painting needs six
-  authored paragraphs and seven authored scores. 40 would make the profile
-  meaningfully sharper.
-- **Share as an image.** Text on the clipboard works but nobody posts text.
-  A canvas-rendered card of the archetype plus the hottest take would travel.
+- **A shareable permalink.** The PNG travels but does not link back. Encoding a
+  profile into a URL hash would let one person's result open in another
+  person's browser, which is the cheapest possible version of the social
+  feature in Phase 2.
+- **Per-axis reveal comparison in the profile**, not just the round. The axis
+  lean card is the most interesting output and currently the least visual.
+- **Keyboard support on the summary screen.** The rating loop is fully
+  keyboard-driven and then it stops.
 
 Deliberately not doing: the A/B developer toggle for the checkmark-slider
 submission from the old v0.3 plan. It was an open question that never got

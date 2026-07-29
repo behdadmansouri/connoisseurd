@@ -1,6 +1,6 @@
 {
   "name": "connoisseurd",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Blind-rate famous paintings, then find out what your taste says about you.",
   "scripts": {

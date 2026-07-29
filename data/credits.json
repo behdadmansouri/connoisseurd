@@ -251,5 +251,192 @@
     "bytes": 263029,
     "sourceWidth": 4386,
     "sourceHeight": 6000
+  },
+  "nebamun-marshes": {
+    "id": "nebamun-marshes",
+    "file": "Tomb of Nebamun.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Tomb_of_Nebamun.jpg",
+    "license": "Public domain",
+    "artist": "anonymous",
+    "credit": "The Open University",
+    "bytes": 528037,
+    "sourceWidth": 2200,
+    "sourceHeight": 1874
+  },
+  "travelers-among-mountains": {
+    "id": "travelers-among-mountains",
+    "file": "Fan Kuan - Travelers Among Mountains and Streams - Google Art Project.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Fan_Kuan_-_Travelers_Among_Mountains_and_Streams_-_Google_Art_Project.jpg",
+    "license": "Public domain",
+    "artist": "Fan Kuan",
+    "credit": "WAHwkSr8lMK0uA at Google Cultural Institute maximum zoom level",
+    "bytes": 261642,
+    "sourceWidth": 2809,
+    "sourceHeight": 5633
+  },
+  "creation-of-adam": {
+    "id": "creation-of-adam",
+    "file": "Michelangelo - Creation of Adam (cropped).jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Michelangelo_-_Creation_of_Adam_(cropped).jpg",
+    "license": "Public domain",
+    "artist": "Michelangelo",
+    "credit": "See below.",
+    "bytes": 270818,
+    "sourceWidth": 3524,
+    "sourceHeight": 1599
+  },
+  "school-of-athens": {
+    "id": "school-of-athens",
+    "file": "\"The School of Athens\" by Raffaello Sanzio da Urbino.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:%22The_School_of_Athens%22_by_Raffaello_Sanzio_da_Urbino.jpg",
+    "license": "Public domain",
+    "artist": "Raphael",
+    "credit": "Stitched together from vatican.va",
+    "bytes": 594032,
+    "sourceWidth": 3820,
+    "sourceHeight": 2964
+  },
+  "the-ambassadors": {
+    "id": "the-ambassadors",
+    "file": "Hans Holbein the Younger - The Ambassadors - Google Art Project.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Hans_Holbein_the_Younger_-_The_Ambassadors_-_Google_Art_Project.jpg",
+    "license": "Public domain",
+    "artist": "Hans Holbein the Younger",
+    "credit": "Google Arts &amp; Culture — bQEWbLB26MG1LA",
+    "bytes": 515094,
+    "sourceWidth": 30000,
+    "sourceHeight": 29560
+  },
+  "the-swing": {
+    "id": "the-swing",
+    "file": "Jean-Honoré Fragonard - The Swing - Google Art Project.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Jean-Honor%C3%A9_Fragonard_-_The_Swing_-_Google_Art_Project.jpg",
+    "license": "Public domain",
+    "artist": "Jean-Honoré Fragonard",
+    "credit": "JQGUOPT0saVghA at Google Cultural Institute maximum zoom level",
+    "bytes": 387536,
+    "sourceWidth": 3817,
+    "sourceHeight": 4483
+  },
+  "the-nightmare": {
+    "id": "the-nightmare",
+    "file": "Henry Fuseli (1741–1825), The Nightmare, 1781.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Henry_Fuseli_(1741%E2%80%931825),_The_Nightmare,_1781.jpg",
+    "license": "CC BY 2.5",
+    "artist": "Tulip Hysteria / Go to albums",
+    "credit": "https://www.flickr.com/photos/36417567@N03/32380012237/",
+    "bytes": 258486,
+    "sourceWidth": 2000,
+    "sourceHeight": 1602
+  },
+  "death-of-marat": {
+    "id": "death-of-marat",
+    "file": "Death of Marat by David.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Death_of_Marat_by_David.jpg",
+    "license": "Public domain",
+    "artist": "Jacques-Louis David",
+    "credit": "Google Art &amp; Culture: upload by user FDRMRZUSA. Web Gallery of Art",
+    "bytes": 276804,
+    "sourceWidth": 4045,
+    "sourceHeight": 5205
+  },
+  "third-of-may": {
+    "id": "third-of-may",
+    "file": "El Tres de Mayo, by Francisco de Goya, from Prado thin black margin.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:El_Tres_de_Mayo,_by_Francisco_de_Goya,_from_Prado_thin_black_margin.jpg",
+    "license": "Public domain",
+    "artist": "El_Tres_de_Mayo,_by_Francisco_de_Goya,_from_Prado_in_Google_Earth.jpg: Francisco de Goya derivative work: Papa Lima Whiskey 2",
+    "credit": "This file was derived from: El Tres de Mayo, by Francisco de Goya, from Prado in Google Earth.jpg:",
+    "bytes": 268205,
+    "sourceWidth": 29294,
+    "sourceHeight": 22626
+  },
+  "raft-of-the-medusa": {
+    "id": "raft-of-the-medusa",
+    "file": "JEAN LOUIS THÉODORE GÉRICAULT - La Balsa de la Medusa (Museo del Louvre, 1818-19).jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:JEAN_LOUIS_TH%C3%89ODORE_G%C3%89RICAULT_-_La_Balsa_de_la_Medusa_(Museo_del_Louvre,_1818-19).jpg",
+    "license": "Public domain",
+    "artist": "Théodore Géricault",
+    "credit": "Unknown sourceUnknown source",
+    "bytes": 449092,
+    "sourceWidth": 5872,
+    "sourceHeight": 4008
+  },
+  "liberty-leading-the-people": {
+    "id": "liberty-leading-the-people",
+    "file": "Eugène Delacroix - La liberté guidant le peuple.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Eug%C3%A8ne_Delacroix_-_La_libert%C3%A9_guidant_le_peuple.jpg",
+    "license": "Public domain",
+    "artist": "Eugène Delacroix",
+    "credit": "This page from 1st-art-gallery.com",
+    "bytes": 515923,
+    "sourceWidth": 3133,
+    "sourceHeight": 2480
+  },
+  "the-gleaners": {
+    "id": "the-gleaners",
+    "file": "Jean-François Millet - Gleaners - Google Art Project 2.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Jean-Fran%C3%A7ois_Millet_-_Gleaners_-_Google_Art_Project_2.jpg",
+    "license": "Public domain",
+    "artist": "Jean-François Millet",
+    "credit": "Google Arts &amp; Culture — CgHjAgexUzNOOw",
+    "bytes": 441484,
+    "sourceWidth": 5354,
+    "sourceHeight": 4006
+  },
+  "olympia": {
+    "id": "olympia",
+    "file": "Edouard Manet - Olympia - Google Art Project 3.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Edouard_Manet_-_Olympia_-_Google_Art_Project_3.jpg",
+    "license": "Public domain",
+    "artist": "Édouard Manet",
+    "credit": "Google Art Project: Home - pic Maximum resolution. Colours edited by uploader",
+    "bytes": 327306,
+    "sourceWidth": 3510,
+    "sourceHeight": 2391
+  },
+  "impression-sunrise": {
+    "id": "impression-sunrise",
+    "file": "Claude Monet, Impression, soleil levant.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Claude_Monet,_Impression,_soleil_levant.jpg",
+    "license": "Public domain",
+    "artist": "Claude Monet",
+    "credit": "wartburg.edu",
+    "bytes": 490521,
+    "sourceWidth": 1600,
+    "sourceHeight": 1245
+  },
+  "whistlers-mother": {
+    "id": "whistlers-mother",
+    "file": "Whistlers Mother high res.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Whistlers_Mother_high_res.jpg",
+    "license": "Public domain",
+    "artist": "James McNeill Whistler",
+    "credit": "Musée d'Orsay",
+    "bytes": 392330,
+    "sourceWidth": 5897,
+    "sourceHeight": 5247
+  },
+  "isle-of-the-dead": {
+    "id": "isle-of-the-dead",
+    "file": "Arnold Böcklin - Die Toteninsel III (Alte Nationalgalerie, Berlin).jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Arnold_B%C3%B6cklin_-_Die_Toteninsel_III_(Alte_Nationalgalerie,_Berlin).jpg",
+    "license": "Public domain",
+    "artist": "Arnold Böcklin",
+    "credit": "Google Arts &amp; Culture — 0wFgMTIQ3kZCpg",
+    "bytes": 241346,
+    "sourceWidth": 4933,
+    "sourceHeight": 2628
+  },
+  "the-card-players": {
+    "id": "the-card-players",
+    "file": "Les Joueurs de cartes, par Paul Cézanne.jpg",
+    "descriptionUrl": "https://commons.wikimedia.org/wiki/File:Les_Joueurs_de_cartes,_par_Paul_C%C3%A9zanne.jpg",
+    "license": "Public domain",
+    "artist": "Paul Cézanne",
+    "credit": "https://www.sothebys.com/en/videos/from-picasso-to-motherwell-one-collections-vision-of-20th-century-artistic-innovation direct link",
+    "bytes": 580168,
+    "sourceWidth": 6048,
+    "sourceHeight": 4961
   }
 }

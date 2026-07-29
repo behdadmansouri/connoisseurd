@@ -5,7 +5,7 @@ An art-rating web app. "Letterboxd for paintings" meets neal.fun.
 Rate famous paintings blind, one at a time, then get told what you were looking
 at and what your ratings say about your taste.
 
-## Architecture (v0.5)
+## Architecture (v0.6)
 
 Static site. No backend, no framework, no build step, no runtime dependencies.
 Open `index.html` directly or run `npm run serve`.
@@ -19,7 +19,7 @@ Open `index.html` directly or run `npm run serve`.
 | data/paintings.js | Generated. Loaded by the page. Do not hand-edit. | 2026-07-20 |
 | data/sources.json | Painting id to Wikimedia Commons file title | 2026-07-28 |
 | data/credits.json | Generated. License and attribution per image. | 2026-07-28 |
-| data/images/ | 23 width-capped JPEGs, named by painting id | 2026-07-28 |
+| data/images/ | 40 width-capped JPEGs, named by painting id | 2026-07-28 |
 | assets/fonts.css | Generated. Self-hosted Inter and Outfit. | 2026-07-28 |
 | scripts/generate_data.js | Builds paintings.js from the source file | 2026-07-28 |
 | scripts/fetch_images.js | Downloads and verifies images from Commons | 2026-07-28 |
@@ -32,7 +32,7 @@ Open `index.html` directly or run `npm run serve`.
 ## Commands
 
 ```bash
-npm test      # 58 assertions: data integrity, markup, profile maths, full flow
+npm test      # 64 assertions: data integrity, markup, profile maths, full flow
 npm run serve # http://localhost:3000
 npm run data  # regenerate data/paintings.js after editing the source file
 npm run images # refetch images (--force to overwrite, --only <id> for one)
@@ -59,6 +59,12 @@ two are out of sync.
 images, so a non-free source is a redistribution problem, not just an
 attribution one. `scripts/fetch_images.js` refuses anything that is not public
 domain or CC, and a test asserts every shipped image has a free license.
+
+**Attribution is baked in at build time, not fetched.** `scripts/generate_data.js`
+folds `data/credits.json` into each painting so the reveal can name the source
+without a network request, which would break the `file://` case. At least one
+image is CC BY, where crediting is a licence condition rather than courtesy, so
+the credit line renders for every painting uniformly.
 
 **Community numbers are authored, not simulated.** `criticRating`, the five
 axis averages and `polarization` are hand-set per painting in the source file.

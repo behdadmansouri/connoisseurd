@@ -1,9 +1,9 @@
 # Open Tasks
 
 - [ ] Deploy to GitHub Pages. Nothing to build; it only needs pushing and the Pages setting flipped.
-- [ ] Add an "about the philosophy" panel to the landing screen, behind a link so the landing stays sparse.
-- [ ] Grow the set past 23 paintings. Two rounds exhausts it. Each new one needs six authored paragraphs and seven authored scores in `data/paintings.source.json`.
-- [ ] Share as an image rather than clipboard text. Canvas card with the archetype and the hottest take.
+- [ ] Shareable permalink: encode a profile into a URL hash so a result can open in someone else's browser.
+- [ ] Make the axis-lean card more visual. It is the most interesting output and currently the plainest.
+- [ ] Keyboard support on the summary screen. The rating loop is fully keyboard-driven and then stops dead.
 
 ## Decisions worth not reversing by accident
 

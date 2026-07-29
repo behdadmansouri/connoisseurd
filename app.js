@@ -1,5 +1,5 @@
 /**
- * Connoisseurd v0.5
+ * Connoisseurd v0.6
  * Core application logic.
  */
 
@@ -150,6 +150,8 @@ const els = {
 
   landingProgress: byId('landing-progress'),
   btnViewProfile: byId('btn-view-profile'),
+  btnAbout: byId('btn-about'),
+  aboutPanel: byId('about-panel'),
 
   bgBlur: byId('painting-bg-blur'),
   progressBar: byId('progress-bar'),
@@ -181,6 +183,7 @@ const els = {
   revMovement: byId('reveal-movement'),
   revMedium: byId('reveal-medium'),
   revLocation: byId('reveal-location'),
+  revCredit: byId('reveal-credit'),
   revKiller: byId('reveal-killer'),
   revAxisSection: byId('reveal-axis-section'),
   btnDiveDeeper: byId('btn-dive-deeper'),
@@ -195,6 +198,7 @@ const els = {
   profileCards: byId('profile-cards'),
   sumList: byId('summary-list'),
   btnShare: byId('btn-share'),
+  btnShareImage: byId('btn-share-image'),
   btnRestart: byId('btn-restart'),
   btnReset: byId('btn-reset')
 };
@@ -295,11 +299,20 @@ function bindEvents() {
     updateLandingProgress();
   });
 
+  els.btnAbout.addEventListener('click', toggleAbout);
   els.btnShare.addEventListener('click', handleShare);
+  els.btnShareImage.addEventListener('click', handleShareImage);
   els.btnReset.addEventListener('click', handleReset);
 
   els.primarySlider.addEventListener('input', handlePrimaryInput);
   window.addEventListener('keydown', handleKeydown);
+}
+
+function toggleAbout() {
+  const open = els.aboutPanel.hasAttribute('hidden');
+  els.aboutPanel.toggleAttribute('hidden', !open);
+  els.btnAbout.setAttribute('aria-expanded', String(open));
+  els.btnAbout.textContent = open ? 'Hide' : 'How this works';
 }
 
 // --- Deck building ---
@@ -650,6 +663,7 @@ function renderRevealScreen(p, userRating) {
   els.revMedium.style.display = dull || !medium ? 'none' : '';
   els.revMedium.textContent = medium;
 
+  renderCredit(p);
   els.revKiller.innerHTML = highlightArtist(p.story.killer, p.artist);
   renderAxisSections(p, userRating);
 }
@@ -695,6 +709,26 @@ function renderAxisSections(p, userRating) {
       </div>`
     )
     .join('');
+}
+
+/**
+ * Names the image source under every reveal.
+ *
+ * Most of the set is public domain, where this is courtesy. At least one image
+ * is CC BY, where naming the photographer and the licence is a condition of
+ * using it at all, and the app ships the file rather than hotlinking it. Doing
+ * it uniformly means a future CC BY addition cannot silently go uncredited.
+ */
+function renderCredit(p) {
+  const c = p.credit;
+  if (!c) {
+    els.revCredit.textContent = '';
+    return;
+  }
+  const who = c.author && c.author !== p.artist ? `${c.author}, ` : '';
+  els.revCredit.innerHTML =
+    `Image: ${escapeHtml(who)}${escapeHtml(c.license)} via ` +
+    `<a href="${escapeHtml(c.source)}" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>`;
 }
 
 function renderHistogram(dist, userRating) {
@@ -777,6 +811,15 @@ function handleNext() {
  * which movements and eras they reward, and which of the five axes they lean
  * on. No backend, no model, just arithmetic on 23 paintings.
  */
+/** The whole saved profile as computeTasteProfile entries. */
+function lifetimeEntries() {
+  return Object.entries(state.profile.ratings).map(([paintingId, r]) => ({
+    paintingId,
+    primary: r.primary,
+    advanced: r.advanced || {}
+  }));
+}
+
 function computeTasteProfile(entries) {
   const rated = entries
     .map((e) => ({ ...e, painting: window.PAINTINGS_DATA.find((p) => p.id === e.paintingId) }))
@@ -963,13 +1006,7 @@ function buildProfileCards(t) {
 // --- Summary screen ---
 
 function renderSummaryScreen() {
-  const lifetime = Object.entries(state.profile.ratings).map(([paintingId, r]) => ({
-    paintingId,
-    primary: r.primary,
-    advanced: r.advanced || {}
-  }));
-
-  const t = computeTasteProfile(lifetime);
+  const t = computeTasteProfile(lifetimeEntries());
   if (!t) return;
 
   const archetype = archetypeFor(t);
@@ -1058,12 +1095,7 @@ function ratingColorClass(val) {
 // --- Share ---
 
 function buildShareText() {
-  const lifetime = Object.entries(state.profile.ratings).map(([paintingId, r]) => ({
-    paintingId,
-    primary: r.primary,
-    advanced: r.advanced || {}
-  }));
-  const t = computeTasteProfile(lifetime);
+  const t = computeTasteProfile(lifetimeEntries());
   if (!t) return 'Connoisseurd 🎨';
 
   const a = archetypeFor(t);
@@ -1085,8 +1117,10 @@ function buildShareText() {
 }
 
 function resetShareButton() {
-  els.btnShare.textContent = 'Copy taste profile';
+  els.btnShare.textContent = 'Copy as text';
   els.btnShare.classList.remove('is-done');
+  els.btnShareImage.textContent = 'Save as image';
+  els.btnShareImage.classList.remove('is-done');
 }
 
 async function handleShare() {
@@ -1120,8 +1154,172 @@ async function handleShare() {
     }
   }
 
-  els.btnShare.textContent = copied ? '✓ Copied to clipboard' : 'Could not copy';
+  els.btnShare.textContent = copied ? '✓ Copied' : 'Could not copy';
   els.btnShare.classList.toggle('is-done', copied);
+}
+
+// --- Share as an image ---
+
+/**
+ * Draws the profile onto a canvas and hands it back as a PNG download.
+ *
+ * Text on a clipboard is fine but nobody posts text. This is drawn by hand
+ * rather than screenshotting the DOM because html2canvas and friends would be
+ * a runtime dependency, and the app deliberately has none and must keep
+ * working offline.
+ */
+const CARD = { w: 1200, h: 630, pad: 64 };
+
+function cardPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const read = (name, fallback) => (cs.getPropertyValue(name) || fallback).trim();
+  return {
+    bg: read('--bg-primary', '#0a0a0c'),
+    card: read('--bg-card', '#1a1a22'),
+    text: read('--text-primary', '#f0ece4'),
+    muted: read('--text-muted', '#a6a39c'),
+    accent: read('--accent-gold', '#d4a853')
+  };
+}
+
+/** Greedy word wrap. Returns the y coordinate after the last line drawn. */
+function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+  const words = String(text).split(/\s+/);
+  let line = '';
+  let lines = 0;
+  for (let i = 0; i < words.length; i++) {
+    const candidate = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(candidate).width > maxWidth && line) {
+      if (maxLines && lines + 1 >= maxLines) {
+        ctx.fillText(`${line}...`, x, y);
+        return y + lineHeight;
+      }
+      ctx.fillText(line, x, y);
+      y += lineHeight;
+      lines++;
+      line = words[i];
+    } else {
+      line = candidate;
+    }
+  }
+  if (line) {
+    ctx.fillText(line, x, y);
+    y += lineHeight;
+  }
+  return y;
+}
+
+function drawProfileCard(t, archetype) {
+  const c = cardPalette();
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD.w;
+  canvas.height = CARD.h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = c.bg;
+  ctx.fillRect(0, 0, CARD.w, CARD.h);
+
+  ctx.fillStyle = c.accent;
+  ctx.fillRect(0, 0, CARD.w, 8);
+
+  let y = CARD.pad + 34;
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.font = '600 26px Outfit, sans-serif';
+  ctx.fillStyle = c.muted;
+  ctx.fillText('CONNOISSEURD', CARD.pad, y);
+
+  y += 78;
+  ctx.font = '700 68px Outfit, sans-serif';
+  ctx.fillStyle = c.accent;
+  ctx.fillText(archetype.name, CARD.pad, y);
+
+  y += 46;
+  ctx.font = '400 25px Inter, sans-serif';
+  ctx.fillStyle = c.text;
+  y = wrapText(ctx, archetype.desc, CARD.pad, y, CARD.w - CARD.pad * 2, 36, 3);
+
+  // Stat strip
+  const statY = CARD.h - CARD.pad - 108;
+  const stats = [
+    ['AVERAGE', t.average.toFixed(1)],
+    ['VS CROWD', `${t.meanGap >= 0 ? '+' : ''}${t.meanGap.toFixed(1)}`],
+    ['RATED', String(t.n)]
+  ];
+  if (t.axisLean.length) stats.push(['REWARDS', t.axisLean[0].label]);
+
+  const colW = (CARD.w - CARD.pad * 2) / stats.length;
+  ctx.fillStyle = c.card;
+  ctx.fillRect(CARD.pad, statY, CARD.w - CARD.pad * 2, 108);
+
+  stats.forEach(([label, value], i) => {
+    const cx = CARD.pad + colW * i + colW / 2;
+    ctx.textAlign = 'center';
+    ctx.font = '600 19px Outfit, sans-serif';
+    ctx.fillStyle = c.muted;
+    ctx.fillText(label, cx, statY + 38);
+    ctx.font = '700 42px Outfit, sans-serif';
+    ctx.fillStyle = c.accent;
+    ctx.fillText(value, cx, statY + 84);
+  });
+  ctx.textAlign = 'left';
+
+  if (t.hottest && t.hottest.gap >= 1.5) {
+    const e = t.hottest.entry;
+    ctx.font = '400 22px Inter, sans-serif';
+    ctx.fillStyle = c.muted;
+    wrapText(
+      ctx,
+      `Hottest take: ${e.primary}/10 for ${e.painting.title}, where everyone else says ${e.painting.community.average.toFixed(1)}`,
+      CARD.pad,
+      statY - 34,
+      CARD.w - CARD.pad * 2,
+      30,
+      1
+    );
+  }
+
+  return canvas;
+}
+
+async function handleShareImage() {
+  const t = computeTasteProfile(lifetimeEntries());
+  if (!t) return;
+
+  const canvas = drawProfileCard(t, archetypeFor(t));
+  if (!canvas) {
+    els.btnShareImage.textContent = 'Could not draw the card';
+    return;
+  }
+
+  // Fonts may not have finished loading the first time this runs, which would
+  // silently render the card in a fallback face.
+  if (document.fonts && document.fonts.ready) {
+    try {
+      await document.fonts.ready;
+    } catch (e) {
+      /* proceed with whatever is loaded */
+    }
+  }
+
+  const done = (ok) => {
+    els.btnShareImage.textContent = ok ? '✓ Saved' : 'Could not save';
+    els.btnShareImage.classList.toggle('is-done', ok);
+  };
+
+  try {
+    const url = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'connoisseurd-taste-profile.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    done(true);
+  } catch (e) {
+    done(false);
+  }
 }
 
 // --- Reset ---
@@ -1177,6 +1375,8 @@ if (typeof window !== 'undefined') {
     archetypeFor,
     buildProfileCards,
     buildShareText,
+    drawProfileCard,
+    lifetimeEntries,
     buildDeck,
     highlightArtist,
     loadProfile

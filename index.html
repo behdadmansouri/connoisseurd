@@ -36,7 +36,18 @@
       </div>
 
       <p id="landing-progress" class="landing__progress"></p>
-      <button id="btn-view-profile" class="landing__link hidden" type="button">View your taste profile</button>
+      <div class="landing__links">
+        <button id="btn-view-profile" class="landing__link hidden" type="button">View your taste profile</button>
+        <button id="btn-about" class="landing__link" type="button" aria-expanded="false" aria-controls="about-panel">How this works</button>
+      </div>
+
+      <div id="about-panel" class="about" hidden>
+        <p>You will see ten paintings, one at a time, stripped of title, artist, date and every other cue. Rate each one out of ten on nothing but your reaction to it.</p>
+        <p>Only after you commit does the app tell you what you were looking at, what everyone else gave it, and what the critics think. The gap between those three numbers is the interesting part.</p>
+        <p>Optionally break your score into five dimensions borrowed from the Slate Star Codex taste experiments: craft, beauty, emotion, intrigue and impact. Rating those is what lets the app work out which of them you are actually responding to.</p>
+        <p>At the end you get a taste profile: how far you sit from consensus, whether your ordering tracks critics or the public, which movements and centuries you reward, and your single biggest disagreement with the world.</p>
+        <p class="about__note">Everything is stored in this browser and nowhere else. There is no account and no server. All images are freely licensed and credited on each reveal.</p>
+      </div>
     </div>
   </main>
 
@@ -87,6 +98,7 @@
   <section id="screen-reveal" class="screen reveal-screen" aria-label="What you were looking at">
     <div class="reveal__content">
       <img id="reveal-painting" class="reveal__painting-small" src="" alt="">
+      <p id="reveal-credit" class="reveal__credit"></p>
 
       <div class="reveal__scorecard">
         <div class="reveal__score-cell">
@@ -177,7 +189,8 @@
       <div class="summary__paintings" id="summary-list"></div>
 
       <div class="summary__actions">
-        <button id="btn-share" class="btn btn--primary" type="button">Copy taste profile</button>
+        <button id="btn-share-image" class="btn btn--primary" type="button">Save as image</button>
+        <button id="btn-share" class="btn btn--ghost" type="button">Copy as text</button>
         <button id="btn-restart" class="btn btn--ghost" type="button">Rate ten more</button>
       </div>
       <button id="btn-reset" class="summary__reset" type="button">Erase my profile</button>

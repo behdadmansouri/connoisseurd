@@ -1,5 +1,5 @@
 /* ============================================
-   Connoisseurd -- Design System v0.5
+   Connoisseurd -- Design System v0.6
    ============================================ */
 
 /* --- Reset & Base --- */
@@ -247,6 +247,13 @@ body {
   margin-top: var(--space-sm);
 }
 
+.landing__links {
+  display: flex;
+  gap: var(--space-lg);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
 .landing__link {
   background: none;
   border: none;
@@ -257,6 +264,33 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
   padding: var(--space-xs);
+}
+
+/* About panel. Collapsed by default so the landing screen stays sparse:
+   the point of the first screen is to get you rating, not to explain. */
+.about {
+  margin-top: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  text-align: left;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 460px;
+}
+
+.about[hidden] { display: none; }
+
+.about__note {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: var(--space-sm);
 }
 
 /* --- Buttons --- */
@@ -660,6 +694,18 @@ body {
   box-shadow: var(--shadow-art);
   align-self: center;
 }
+
+/* Image attribution. Required for the CC BY images, courtesy for the rest,
+   and applied uniformly so a future CC BY addition cannot go uncredited. */
+.reveal__credit {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  text-align: center;
+  margin-top: calc(var(--space-lg) * -1 + var(--space-xs));
+}
+
+.reveal__credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.reveal__credit a:hover { color: var(--accent-gold); }
 
 .reveal__scorecard {
   display: grid;
@@ -1168,10 +1214,15 @@ body {
 
 .summary__actions {
   display: flex;
-  gap: var(--space-md);
+  gap: var(--space-sm);
   justify-content: center;
   flex-wrap: wrap;
   margin-top: var(--space-sm);
+}
+
+.summary__actions .btn {
+  font-size: 0.98rem;
+  padding: var(--space-md) var(--space-lg);
 }
 
 .btn.is-done { background: var(--bg-elevated); color: var(--text-primary); box-shadow: none; }
