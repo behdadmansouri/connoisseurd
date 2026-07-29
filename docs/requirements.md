@@ -11,6 +11,11 @@ taste-tracking of Letterboxd with the gut-reaction mechanics of a neal.fun toy.
   sections on demand. No textbook dumps.
 - **Premium aesthetic**: a modern gallery. Dark and light, high-contrast type,
   smooth micro-animations, the painting owning the screen.
+- **The landing screen stays sparse.** Four lines and two buttons. Its job is to
+  get someone rating, not to explain. Explanation belongs behind the collapsed
+  "how this works" panel, and anything longer belongs in these docs. This was
+  direct feedback on 2026-07-29 after a v0.5 draft added a paragraph of setup
+  copy: the correct instinct is always to cut the intro, not to polish it.
 - **The payoff is self-knowledge**, not a score. The point of rating twenty
   paintings is finding out something about yourself at the end.
 

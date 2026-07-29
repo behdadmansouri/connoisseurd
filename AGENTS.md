@@ -28,6 +28,12 @@ Open `index.html` directly or run `npm run serve`.
 | tests/test.js | Full suite, run with `npm test` | 2026-07-20 |
 | docs/requirements.md | Product requirements | 2026-07-13 |
 | docs/roadmap.md | Version plan | 2026-07-13 |
+| package.json | Scripts and the single dev dependency (jsdom) | 2026-07-14 |
+| .gitignore | Keeps node_modules out of history | 2026-07-28 |
+| .claude/launch.json | Dev server config for the agent preview pane | 2026-07-29 |
+| TODO.md | Open work and decisions not to reverse by accident | 2026-07-20 |
+| SCHEDULE.md | The one recurring maintenance task | 2026-07-29 |
+| memory/ | Project memory. Start at `memory/MEMORY.md`. | 2026-07-14 |
 
 ## Commands
 
