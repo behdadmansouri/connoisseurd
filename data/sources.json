@@ -1,0 +1,28 @@
+{
+  "_comment": "id -> Wikimedia Commons file title. scripts/fetch_images.js resolves each to a width-capped thumbnail, verifies the license is free, and writes data/images/<id>.jpg plus data/credits.json. Never point an entry at a non-free file: the app ships its images, so a non-free source is a redistribution problem, not just an attribution one.",
+  "files": {
+    "starry-night": "Van Gogh - Starry Night - Google Art Project.jpg",
+    "girl-with-pearl-earring": "Johannes Vermeer - Girl with a Pearl Earring - 670 - Mauritshuis.jpg",
+    "great-wave": "Great Wave off Kanagawa2.jpg",
+    "nighthawks": "Nighthawks by Edward Hopper 1942.jpg",
+    "the-kiss": "The Kiss - Gustav Klimt - Google Cultural Institute.jpg",
+    "wanderer-above-sea-of-fog": "Caspar David Friedrich - Wanderer above the sea of fog.jpg",
+    "sunday-afternoon-grande-jatte": "A Sunday on La Grande Jatte, Georges Seurat, 1884.jpg",
+    "ophelia": "John Everett Millais - Ophelia - Google Art Project.jpg",
+    "garden-of-earthly-delights": "The Garden of earthly delights.jpg",
+    "saturn-devouring-his-son": "Francisco de Goya, Saturno devorando a su hijo (1819-1823).jpg",
+    "las-meninas": "Las Meninas, by Diego Velázquez, from Prado in Google Earth.jpg",
+    "tower-of-babel": "Pieter Bruegel the Elder - The Tower of Babel (Vienna) - Google Art Project.jpg",
+    "arnolfini-portrait": "Van Eyck - Arnolfini Portrait.jpg",
+    "judith-slaying-holofernes": "Artemisia Gentileschi - Judith Beheading Holofernes - WGA8563.jpg",
+    "rain-steam-speed": "Rain Steam and Speed the Great Western Railway.jpg",
+    "bar-at-folies-bergere": "Edouard Manet, A Bar at the Folies-Bergère.jpg",
+    "the-scream": "Edvard Munch, 1893, The Scream, oil, tempera and pastel on cardboard, 91 x 73 cm, National Gallery of Norway.jpg",
+    "birth-of-venus": "Sandro Botticelli - La nascita di Venere - Google Art Project - edited.jpg",
+    "the-night-watch": "The Night Watch - HD.jpg",
+    "mona-lisa": "Mona Lisa, by Leonardo da Vinci, from C2RMF retouched.jpg",
+    "dogs-playing-poker": "A Friend in Need 1903 C.M.Coolidge.jpg",
+    "black-square": "Malevich.black-square.jpg",
+    "fountain": "Marcel Duchamp, 1917, Fountain, photograph by Alfred Stieglitz.jpg"
+  }
+}
