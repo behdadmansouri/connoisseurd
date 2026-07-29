@@ -20,7 +20,10 @@
       <p class="landing__tagline">Rate 20 masterpieces completely blind.</p>
       <br>
       <p class="landing__detail">No artist names. No context. Just you and the canvas. Let your gut decide, then discover the story behind the art.</p>
-      <button id="btn-start" class="btn btn--primary landing__start-btn">Begin Session</button>
+      <div style="display: flex; gap: var(--space-md); justify-content: center; margin-top: var(--space-lg); flex-wrap: wrap;">
+        <button id="btn-start-discover" class="btn btn--primary landing__start-btn" style="flex: 1; min-width: 200px;">Play Discover Mode</button>
+        <button id="btn-start-letterboxd" class="btn landing__start-btn" style="background: var(--bg-elevated); color: var(--text-primary); flex: 1; min-width: 200px;">Play Letterboxd Mode</button>
+      </div>
     </div>
   </main>
 
@@ -32,6 +35,7 @@
     <div id="painting-counter" class="painting__counter">1 / 20</div>
     
     <div class="painting__image-container">
+      <div id="painting-bg-blur" class="painting__bg-blur"></div>
       <div id="image-loading" class="painting__image-loading">
         <div class="spinner"></div> Loading masterpiece...
       </div>
@@ -45,6 +49,11 @@
       <div class="rating__slider-container">
         <div id="primary-rating-display" class="rating__value-display">-</div>
         <input type="range" min="1" max="10" step="1" value="5" class="rating__slider" id="primary-rating-slider">
+      </div>
+      
+      <div id="calibration-container" class="rating__calibration hidden">
+        <span class="rating__calibration-label">You also gave a <strong id="calibration-value">8</strong> to:</span>
+        <div id="calibration-thumbnails" class="rating__calibration-thumbs"></div>
       </div>
 
       <button id="btn-toggle-advanced" class="rating__advanced-toggle">
@@ -71,10 +80,15 @@
           <span class="reveal__score-label">Your Rating</span>
           <span id="reveal-user-rating" class="reveal__score-value highlight">-</span>
         </div>
-        <div class="reveal__score-half">
+        <div class="reveal__score-half" style="border-right: 1px solid var(--border-subtle);">
           <span class="reveal__score-label">Community Avg</span>
           <span id="reveal-community-avg" class="reveal__score-value">-</span>
           <span id="reveal-community-total" class="reveal__community-count">0 ratings</span>
+        </div>
+        <div class="reveal__score-half">
+          <span class="reveal__score-label">Art Critics</span>
+          <span id="reveal-critic-rating" class="reveal__score-value" style="color: var(--text-primary);">-</span>
+          <span class="reveal__community-count">Consensus</span>
         </div>
       </div>
 
@@ -92,6 +106,7 @@
         
         <div class="reveal__meta">
           <span id="reveal-year" class="reveal__meta-tag">Year</span>
+          <span id="reveal-country" class="reveal__meta-tag">Country</span>
           <span id="reveal-movement" class="reveal__meta-tag">Movement</span>
           <span id="reveal-medium" class="reveal__meta-tag">Medium</span>
         </div>
@@ -100,43 +115,71 @@
       <div class="reveal__story">
         <p id="reveal-killer" class="reveal__story-killer"></p>
         
-        <div class="reveal__axis-section">
-          <!-- Context Axis -->
-          <div class="reveal__axis-item" id="reveal-axis-context-container">
-            <div class="reveal__axis-header">
-              <span class="reveal__axis-title">Context & History</span>
-            </div>
-            <p id="reveal-axis-context" class="reveal__axis-text"></p>
-          </div>
-          
-          <!-- Craft Axis -->
-          <div class="reveal__axis-item" id="reveal-axis-craft-container">
-            <div class="reveal__axis-header">
-              <span class="reveal__axis-title">Craft & Technique</span>
-              <span class="reveal__axis-avg" id="reveal-avg-craft"></span>
-            </div>
-            <p id="reveal-axis-craft" class="reveal__axis-text"></p>
-          </div>
+        <button id="btn-dive-deeper" class="btn reveal__dive-btn">Read Full Story <span class="chevron">▼</span></button>
 
-          <!-- Emotion Axis -->
-          <div class="reveal__axis-item" id="reveal-axis-emotion-container">
-            <div class="reveal__axis-header">
-              <span class="reveal__axis-title">Emotion & Meaning</span>
-              <span class="reveal__axis-avg" id="reveal-avg-emotion"></span>
+        <div id="reveal-deep-dive" class="reveal__deep-dive">
+          <div class="reveal__axis-section">
+            <!-- Context Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-context-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Context & History</span>
+              </div>
+              <p id="reveal-axis-context" class="reveal__axis-text"></p>
             </div>
-            <p id="reveal-axis-emotion" class="reveal__axis-text"></p>
-          </div>
-          
-          <!-- Other Community Axes -->
-          <div class="reveal__axis-item" id="reveal-axis-others-container">
-             <div class="reveal__axis-header">
-              <span class="reveal__axis-title">Other Community Averages</span>
+            
+            <!-- Craft Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-craft-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Craft & Technique</span>
+                <span class="reveal__axis-avg" id="reveal-avg-craft"></span>
+              </div>
+              <p id="reveal-axis-craft" class="reveal__axis-text"></p>
             </div>
-            <p class="reveal__axis-text">
-              <strong>Beauty:</strong> <span id="reveal-avg-beauty"></span> &nbsp;|&nbsp; 
-              <strong>Intrigue:</strong> <span id="reveal-avg-intrigue"></span> &nbsp;|&nbsp; 
-              <strong>Impact:</strong> <span id="reveal-avg-impact"></span>
-            </p>
+
+            <!-- Beauty Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-beauty-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Beauty & Aesthetics</span>
+                <span class="reveal__axis-avg" id="reveal-avg-beauty"></span>
+              </div>
+              <p id="reveal-axis-beauty" class="reveal__axis-text"></p>
+            </div>
+
+            <!-- Emotion Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-emotion-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Emotion</span>
+                <span class="reveal__axis-avg" id="reveal-avg-emotion"></span>
+              </div>
+              <p id="reveal-axis-emotion" class="reveal__axis-text"></p>
+            </div>
+
+            <!-- Craft Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-craft-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Craft & Technique</span>
+                <span class="reveal__axis-avg" id="reveal-avg-craft"></span>
+              </div>
+              <p id="reveal-axis-craft" class="reveal__axis-text"></p>
+            </div>
+
+            <!-- Intrigue Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-intrigue-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Intrigue & Originality</span>
+                <span class="reveal__axis-avg" id="reveal-avg-intrigue"></span>
+              </div>
+              <p id="reveal-axis-intrigue" class="reveal__axis-text"></p>
+            </div>
+
+            <!-- Impact Axis -->
+            <div class="reveal__axis-item" id="reveal-axis-impact-container">
+              <div class="reveal__axis-header">
+                <span class="reveal__axis-title">Impact & Meaning</span>
+                <span class="reveal__axis-avg" id="reveal-avg-impact"></span>
+              </div>
+              <p id="reveal-axis-impact" class="reveal__axis-text"></p>
+            </div>
           </div>
         </div>
       </div>
@@ -179,6 +222,7 @@
     </div>
   </section>
 
+  <script src="data/paintings.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
