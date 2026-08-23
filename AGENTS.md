@@ -5,13 +5,16 @@ An art-rating web app. "Letterboxd for paintings" meets neal.fun.
 Rate famous paintings blind, one at a time, then get told what you were looking
 at and what your ratings say about your taste.
 
-## Architecture (v0.6)
+## Architecture (v0.7)
 
 Static site. No backend, no framework, no build step, no runtime dependencies.
 Open `index.html` directly or run `npm run serve`.
 
 | File | Purpose | Created |
 |---|---|---|
+| README.md | What this is and how to run it | 2026-08-08 |
+| LICENSE | MIT for the code, per-image licences for `data/images/` | 2026-08-08 |
+| .github/workflows/test.yml | CI: runs `npm test` on push and PR | 2026-08-08 |
 | index.html | Page structure and entry point | 2026-07-13 |
 | style.css | Design system, dark and light palettes | 2026-07-13 |
 | app.js | Rating flow, reveal, taste profile, persistence | 2026-07-13 |
@@ -38,7 +41,7 @@ Open `index.html` directly or run `npm run serve`.
 ## Commands
 
 ```bash
-npm test      # 64 assertions: data integrity, markup, profile maths, full flow
+npm test      # 97 checks: data, markup, statistics, sample gates, keyboard, full flow
 npm run serve # http://localhost:3000
 npm run data  # regenerate data/paintings.js after editing the source file
 npm run images # refetch images (--force to overwrite, --only <id> for one)
@@ -47,6 +50,8 @@ npm run images # refetch images (--force to overwrite, --only <id> for one)
 ## Design Principles
 
 - Blind-first: paintings shown without context, rated before reveal
+- Confidence is part of the claim: a card either earns its sentence or says what
+  it is still waiting for. See `docs/requirements.md`.
 - The painting owns the screen. On landscape viewports the controls sit in a
   side column so the artwork keeps the full height.
 - Progressive depth: one killer sentence, then six axis sections on demand
@@ -79,10 +84,26 @@ An earlier version generated them with `Math.random()`, which made the
 build. Generation is deterministic; rebuilding without editing the source
 produces a byte-identical file.
 
+**Every sample threshold has a recorded reason.** They all live in one block at
+the top of `app.js` and are explained in `memory/taste_profile_statistics.md`.
+A card below its threshold renders as what it is waiting for, never as silence
+and never as a confident sentence. Lowering a number to make the summary screen
+look fuller is the exact failure v0.7 existed to fix, and `npm test` pins both
+sides of every gate.
+
+**The painting screen stays live for 500ms after a rating is committed**, while
+the lock-in animation plays. Guard new interactions there on
+`state.awaitingReveal`, not on `state.screen`. Full history in
+`memory/double_lock_in.md`.
+
 **Entrance animations must not own the resting state.** Animate *from* hidden
 with the stagger in the keyframes. Setting `opacity: 0` as the base style and
 relying on the animation to turn it on means one skipped animation blanks the
 screen.
+
+**The A/B developer toggle for checkmark-slider submission, proposed in the
+old v0.3 plan, is deliberately not being built.** Do not re-propose it without
+a reason the earlier decision didn't already weigh.
 
 ## Data Sources
 

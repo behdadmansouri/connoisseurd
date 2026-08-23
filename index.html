@@ -8,20 +8,47 @@
   <meta name="description" content="Rate famous paintings blind, then find out what your taste says about you.">
   <title>Connoisseurd</title>
 
+  <!-- Inline SVG rather than a .ico file: one less request, and it still works
+       from file:// where a root-relative /favicon.ico would not resolve. -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>%F0%9F%8E%A8</text></svg>">
+  <meta name="theme-color" content="#0a0a0c" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
+
+  <!-- Relative og:image. Whoever deploys this has to rewrite these four to
+       absolute URLs: no scraper resolves a relative path without og:url, and
+       the app's headline feature is a shareable card. See README.md. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Connoisseurd">
+  <meta property="og:description" content="Rate famous paintings blind, then find out what your taste says about you.">
+  <meta property="og:image" content="data/images/the-starry-night.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+
   <!-- Self-hosted so the app works offline and from file://. See scripts/fetch_fonts.js -->
   <link rel="stylesheet" href="assets/fonts.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
+  <noscript>
+    <div class="noscript">
+      <h1>Connoisseurd 🎨</h1>
+      <p>This one needs JavaScript. Every painting, rating and result is computed
+         in your browser, because there is no server to compute them on.</p>
+    </div>
+  </noscript>
+
+  <!-- Screen changes are a class swap and nothing else, so without this the
+       payoff (your score against the crowd) is never announced at all. -->
+  <p id="sr-announce" class="sr-only" role="status" aria-live="polite"></p>
+
   <button id="btn-theme" class="theme-toggle" type="button" aria-label="Switch colour theme" title="Theme: follows your system">
     <span id="theme-icon" aria-hidden="true">◐</span>
   </button>
 
   <!-- Screen 1: Landing -->
-  <main id="screen-landing" class="screen landing active">
+  <main id="screen-landing" class="screen landing active" aria-hidden="false">
     <div class="landing__content">
-      <h1 class="landing__logo">Connoisseurd <span class="landing__logo-emoji">🎨</span></h1>
+      <h1 class="landing__logo" data-screen-focus tabindex="-1">Connoisseurd <span class="landing__logo-emoji">🎨</span></h1>
       <p class="landing__tagline">No names. No context. Just your gut.</p>
 
       <div class="landing__modes">
@@ -43,7 +70,8 @@
 
       <div id="about-panel" class="about" hidden>
         <p>You will see ten paintings, one at a time, stripped of title, artist, date and every other cue. Rate each one out of ten on nothing but your reaction to it.</p>
-        <p>Only after you commit does the app tell you what you were looking at, what everyone else gave it, and what the critics think. The gap between those three numbers is the interesting part.</p>
+        <p>Only after you commit does the app tell you what you were looking at, how the public tends to receive it, and what the critics think. The gap between those three numbers is the interesting part.</p>
+        <p>Those last two numbers are researched and written by hand, one per painting, not collected from voters. There is no server here to collect them with. Treat them as a well-read friend's estimate of the reception, which is what they are.</p>
         <p>Optionally break your score into five dimensions borrowed from the Slate Star Codex taste experiments: craft, beauty, emotion, intrigue and impact. Rating those is what lets the app work out which of them you are actually responding to.</p>
         <p>At the end you get a taste profile: how far you sit from consensus, whether your ordering tracks critics or the public, which movements and centuries you reward, and your single biggest disagreement with the world.</p>
         <p class="about__note">Everything is stored in this browser and nowhere else. There is no account and no server. All images are freely licensed and credited on each reveal.</p>
@@ -52,8 +80,8 @@
   </main>
 
   <!-- Screen 2: The Painting (Blind) -->
-  <section id="screen-painting" class="screen painting-screen" aria-label="Rate this painting">
-    <div class="painting__progress">
+  <section id="screen-painting" class="screen painting-screen" aria-label="Rate this painting" inert aria-hidden="true">
+    <div class="painting__progress" role="progressbar" aria-label="Round progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track">
       <div id="progress-bar" class="painting__progress-bar" style="width: 0%"></div>
     </div>
     <div id="painting-counter" class="painting__counter">1 / 10</div>
@@ -67,13 +95,13 @@
     </div>
 
     <div class="rating-section">
-      <p class="rating__prompt">What is your gut reaction?</p>
+      <h2 class="rating__prompt" data-screen-focus tabindex="-1">What is your gut reaction?</h2>
       <p class="rating__keyboard-hint">Press 1-9 or 0 for ten, then Enter</p>
 
       <div class="rating__slider-container">
         <div id="primary-rating-display" class="rating__value-display" aria-hidden="true">-</div>
         <input type="range" min="1" max="10" step="1" value="5" class="rating__slider" id="primary-rating-slider"
-               aria-label="Your rating out of ten" aria-valuemin="1" aria-valuemax="10">
+               aria-label="Your rating out of ten">
       </div>
 
       <div id="calibration-container" class="rating__calibration hidden">
@@ -95,7 +123,7 @@
   </section>
 
   <!-- Screen 3: The Reveal -->
-  <section id="screen-reveal" class="screen reveal-screen" aria-label="What you were looking at">
+  <section id="screen-reveal" class="screen reveal-screen" aria-label="What you were looking at" inert aria-hidden="true">
     <div class="reveal__content">
       <img id="reveal-painting" class="reveal__painting-small" src="" alt="">
       <p id="reveal-credit" class="reveal__credit"></p>
@@ -127,7 +155,7 @@
       </div>
 
       <div class="reveal__info">
-        <h2 id="reveal-title" class="reveal__title">Painting Title</h2>
+        <h2 id="reveal-title" class="reveal__title" data-screen-focus tabindex="-1">Painting Title</h2>
         <div id="reveal-artist" class="reveal__artist">Artist Name</div>
 
         <div class="reveal__meta">
@@ -136,6 +164,17 @@
           <span id="reveal-movement" class="reveal__meta-tag">Movement</span>
           <span id="reveal-medium" class="reveal__meta-tag">Medium</span>
           <span id="reveal-location" class="reveal__meta-tag">Location</span>
+        </div>
+      </div>
+
+      <!-- Asked here and not one screen earlier: the answer cannot contaminate
+           a blind rating that has already been locked in, and this is the first
+           moment the question is even answerable. -->
+      <div id="recognition" class="recognition">
+        <span class="recognition__question" id="recognition-question">Had you seen this one before?</span>
+        <div class="recognition__buttons" role="group" aria-labelledby="recognition-question">
+          <button id="btn-seen-yes" class="recognition__btn" type="button">Yes</button>
+          <button id="btn-seen-no" class="recognition__btn" type="button">No</button>
         </div>
       </div>
 
@@ -156,10 +195,10 @@
   </section>
 
   <!-- Screen 4: Summary -->
-  <section id="screen-summary" class="screen summary-screen" aria-label="Your taste profile">
+  <section id="screen-summary" class="screen summary-screen" aria-label="Your taste profile" inert aria-hidden="true">
     <div class="summary__content">
       <div class="summary__header">
-        <h2 class="summary__title">Your Exhibition</h2>
+        <h2 class="summary__title" data-screen-focus tabindex="-1">Your Exhibition</h2>
         <p class="summary__subtitle">What those ratings say about you.</p>
       </div>
 
@@ -186,8 +225,9 @@
       <div id="profile-cards" class="summary__cards"></div>
 
       <h3 class="summary__section-title">This round, best to worst</h3>
-      <div class="summary__paintings" id="summary-list"></div>
+      <ol class="summary__paintings" id="summary-list"></ol>
 
+      <p class="summary__keyboard-hint">Press Enter to rate ten more, or Escape to go back.</p>
       <div class="summary__actions">
         <button id="btn-share-image" class="btn btn--primary" type="button">Save as image</button>
         <button id="btn-share" class="btn btn--ghost" type="button">Copy as text</button>

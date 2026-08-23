@@ -24,6 +24,13 @@ function check(name, fn) {
   try {
     const result = fn();
     if (result === false) throw new Error('returned false');
+    // A promise here means the body awaited something and this function walked
+    // away from it, so the assertions inside would land after the run finished
+    // and the check would pass no matter what. Fail loudly instead: do the
+    // awaiting outside check(), then assert synchronously.
+    if (result && typeof result.then === 'function') {
+      throw new Error('check() body is async; await outside the check and assert synchronously');
+    }
     passed++;
     console.log(`  ok   ${name}`);
   } catch (err) {
@@ -288,11 +295,46 @@ check('pearson refuses to invent a result', () => {
   assert(C.pearson([5, 5, 5, 5], [1, 2, 3, 4]) === null, 'should decline zero variance');
 });
 
-check('percentileBelow counts strictly below the rating', () => {
-  const dist = { 1: 10, 2: 10, 3: 10, 4: 10, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10 };
-  near(C.percentileBelow(dist, 1), 0, 1e-9, 'lowest possible');
-  near(C.percentileBelow(dist, 6), 50, 1e-9, 'midpoint');
-  near(C.percentileBelow(dist, 10), 90, 1e-9, 'top');
+check('percentileRank splits the ties instead of ignoring them', () => {
+  const flat = { 1: 10, 2: 10, 3: 10, 4: 10, 5: 10, 6: 10, 7: 10, 8: 10, 9: 10, 10: 10 };
+  near(C.percentileRank(flat, 1), 5, 1e-9, 'lowest possible on a flat distribution');
+  near(C.percentileRank(flat, 6), 55, 1e-9, 'midpoint');
+  near(C.percentileRank(flat, 10), 95, 1e-9, 'top');
+});
+
+check('percentileRank puts unanimous agreement at the middle, not the bottom', () => {
+  // The bug this replaces: counting only votes strictly below meant a rating
+  // that everyone else also gave scored 0, so a perfect 10 on a beloved
+  // painting reported "kinder than 46% of voters".
+  const unanimous = { 10: 500 };
+  near(C.percentileRank(unanimous, 10), 50, 1e-9, 'everyone agreed');
+
+  const beloved = { 8: 1000, 9: 3000, 10: 6000 };
+  assert(C.percentileRank(beloved, 10) > 65, 'a top score should not read as below average');
+  assert(C.percentileRank(beloved, 8) < 10, 'the lowest score present should read low');
+});
+
+check('percentileRank survives an empty distribution', () => {
+  near(C.percentileRank({}, 5), 0, 1e-9, 'no votes at all');
+});
+
+check('parseYear reads BC as negative and ranges from their start', () => {
+  assert(C.parseYear('1889') === 1889, 'plain year');
+  assert(C.parseYear('c. 1665') === 1665, 'circa');
+  assert(C.parseYear('1884-1886') === 1884, 'range takes the start');
+  // The whole point: this used to come back as +1350 and place a 3,400 year old
+  // tomb painting in the 14th century AD, mid-range and invisible.
+  assert(C.parseYear('c. 1350 BC') === -1350, `BC parsed as ${C.parseYear('c. 1350 BC')}`);
+  assert(C.parseYear('300 BCE') === -300, 'BCE');
+  assert(C.parseYear('no digits here') === null, 'unparseable');
+});
+
+check('every year in the shipped data parses to a plausible number', () => {
+  PAINTINGS.forEach((p) => {
+    const y = C.parseYear(p.year);
+    assert(y !== null, `${p.id} has an unparseable year "${p.year}"`);
+    assert(y >= -4000 && y <= 2100, `${p.id} parsed to an implausible year ${y}`);
+  });
 });
 
 // Built from the lowest-scoring paintings so that adding two points does not
@@ -333,6 +375,29 @@ check('someone who copies the crowd is not called a contrarian', () => {
   const t = C.computeTasteProfile(entries);
   assert(t.meanAbsGap < 0.6, `meanAbsGap was ${t.meanAbsGap}`);
   assert(C.archetypeFor(t).name !== 'The Contrarian', 'mislabelled a conformist');
+});
+
+check('a flat rater is called generous, not contrarian', () => {
+  // The reason the Contrarian test moved off meanAbsGap. Crowd averages here
+  // skew high, so someone who gives literally everything a 6 disagrees with
+  // nobody about the ordering while sitting about 2 points from consensus. The
+  // old test called that person The Contrarian.
+  const entries = PAINTINGS.map((p) => ({ paintingId: p.id, primary: 6, advanced: {} }));
+  const t = C.computeTasteProfile(entries);
+  assert(t.meanAbsGap > 1.5, `fixture is not far enough from the crowd (${t.meanAbsGap})`);
+  assert(t.gapSpread < t.meanAbsGap, 'spread around own level should be smaller than raw distance');
+  assert(C.archetypeFor(t).name !== 'The Contrarian', 'a flat rater is not a contrarian');
+});
+
+check('gapSpread measures scatter around your own level, not distance from the crowd', () => {
+  const shifted = PAINTINGS.slice(0, 10).map((p) => ({
+    paintingId: p.id,
+    primary: Math.max(1, Math.min(10, Math.round(p.community.average) - 3)),
+    advanced: {}
+  }));
+  const t = C.computeTasteProfile(shifted);
+  assert(Math.abs(t.meanGap) > 1.5, 'fixture should be well below the crowd');
+  assert(t.gapSpread < 1.2, `a uniform shift should barely scatter (${t.gapSpread})`);
 });
 
 check('the hottest take is the biggest gap, not the highest score', () => {
@@ -377,11 +442,117 @@ check('a profile of unknown ids is discarded, not crashed on', () => {
   assert(C.computeTasteProfile([{ paintingId: 'not-a-painting', primary: 7, advanced: {} }]) === null);
 });
 
+// --- Confidence is part of the claim ---
+// Every card either clears its threshold or renders as a pending card that
+// names what it is waiting for. These tests pin both sides of each gate: the
+// whole point of the principle is that a card cannot quietly appear early.
+
+group('Card sample gates');
+
+const cardsFor = (entries) => C.buildProfileCards(C.computeTasteProfile(entries));
+const cardNamed = (entries, label) => cardsFor(entries).find((c) => c.label === label);
+const rateN = (n, fn) => PAINTINGS.slice(0, n).map((p, i) => ({
+  paintingId: p.id,
+  primary: fn ? fn(p, i) : Math.round(p.community.average),
+  advanced: {}
+}));
+
+check('no card is silently withheld: every label appears either way', () => {
+  const thin = cardsFor(rateN(2));
+  const labels = thin.map((c) => c.label);
+  ['Critics or crowd', 'What you reward', 'Recognition premium'].forEach((l) =>
+    assert(labels.includes(l), `${l} vanished instead of reporting as pending`)
+  );
+  assert(thin.some((c) => c.pending), 'nothing was marked pending on a two-painting profile');
+});
+
+check('the ordering card refuses to call it below the correlation threshold', () => {
+  const below = cardNamed(rateN(C.MIN_FOR_CORRELATION - 1), 'Critics or crowd');
+  assert(below.pending === true, 'claimed a critics-or-crowd lean too early');
+  assert(/more rating/.test(below.body), `pending card should say what it needs: "${below.body}"`);
+
+  const at = cardNamed(rateN(C.MIN_FOR_CORRELATION, (p, i) => (i % 2 ? 3 : 9)), 'Critics or crowd');
+  assert(!at.pending, 'still pending at the threshold');
+});
+
+check('the era card needs both a real sample and a real correlation', () => {
+  const thin = cardNamed(rateN(C.MIN_FOR_CORRELATION - 1), 'Your century');
+  assert(thin === undefined, 'era card appeared before the sample could support it');
+
+  // Score strictly by year, so the correlation is as strong as it can get.
+  const byYear = [...PAINTINGS].sort((a, b) => C.parseYear(a.year) - C.parseYear(b.year));
+  const entries = byYear.slice(0, 12).map((p, i) => ({
+    paintingId: p.id,
+    primary: Math.max(1, Math.min(10, 1 + i)),
+    advanced: {}
+  }));
+  const strong = cardNamed(entries, 'Your century');
+  assert(strong && !strong.pending, 'a monotone-by-year rater should get the era card');
+  assert(strong.value === 'The moderns', `got ${strong && strong.value}`);
+});
+
+check('the movement card needs MIN_PER_MOVEMENT works in a group', () => {
+  const counts = {};
+  PAINTINGS.forEach((p) => { counts[p.movement] = (counts[p.movement] || 0) + 1; });
+  const big = Object.keys(counts).filter((m) => counts[m] >= C.MIN_PER_MOVEMENT);
+  assert(big.length >= 2, 'fixture assumption: the set needs two well-populated movements');
+
+  const twoOfEach = big.slice(0, 2).flatMap((m) =>
+    PAINTINGS.filter((p) => p.movement === m).slice(0, C.MIN_PER_MOVEMENT - 1)
+  );
+  const short = cardNamed(twoOfEach.map((p) => ({ paintingId: p.id, primary: 7, advanced: {} })), 'Where your taste sits');
+  assert(!short || short.pending, 'named a movement affinity one painting short of the threshold');
+
+  const enough = big.slice(0, 2).flatMap((m, gi) =>
+    PAINTINGS.filter((p) => p.movement === m)
+      .slice(0, C.MIN_PER_MOVEMENT)
+      .map((p) => ({ paintingId: p.id, primary: gi === 0 ? 9 : 3, advanced: {} }))
+  );
+  const full = cardNamed(enough, 'Where your taste sits');
+  assert(full && !full.pending, 'movement card did not fire at the threshold');
+  assert(full.value === big[0], `top movement should be the one scored 9, got ${full.value}`);
+});
+
+check('the axis card needs MIN_PER_AXIS ratings on at least two axes', () => {
+  const short = rateN(C.MIN_PER_AXIS - 1).map((e) => ({ ...e, advanced: { craft: 9, beauty: 2 } }));
+  assert(cardNamed(short, 'What you reward').pending === true, 'axis lean claimed off too few ratings');
+
+  const enough = rateN(C.MIN_PER_AXIS).map((e) => ({ ...e, advanced: { craft: 9, beauty: 2 } }));
+  const card = cardNamed(enough, 'What you reward');
+  assert(!card.pending, 'axis card did not fire at the threshold');
+  assert(card.value === 'Craft', `got ${card.value}`);
+});
+
+check('an axis nudged once does not count as a lean', () => {
+  const entries = rateN(6).map((e, i) => ({ ...e, advanced: i === 0 ? { craft: 10, impact: 1 } : {} }));
+  const t = C.computeTasteProfile(entries);
+  assert(t.axisLean.length === 0, `single-sample axes leaked through: ${JSON.stringify(t.axisLean)}`);
+});
+
+check('the recognition premium needs answers in both directions', () => {
+  const oneSided = rateN(8).map((e) => ({ ...e, seenBefore: true }));
+  assert(cardNamed(oneSided, 'Recognition premium').pending === true, 'claimed a premium with no comparison group');
+
+  const both = rateN(8).map((e, i) => ({ ...e, primary: i < 4 ? 9 : 5, seenBefore: i < 4 }));
+  const card = cardNamed(both, 'Recognition premium');
+  assert(!card.pending, 'premium did not fire with four answers each way');
+  assert(card.value === '+4.0', `expected +4.0, got ${card.value}`);
+});
+
+check('the archetype waits before putting a label on anyone', () => {
+  const thin = C.archetypeFor(C.computeTasteProfile(rateN(C.MIN_FOR_ARCHETYPE - 1)));
+  assert(thin.name === 'Still looking', `labelled someone off ${C.MIN_FOR_ARCHETYPE - 1} paintings as ${thin.name}`);
+  assert(/more painting/.test(thin.desc), 'the waiting archetype should say what it needs');
+});
+
+group('Profile maths, continued');
+
 check('share text is plain, non-empty, and mentions the archetype', () => {
   C.state.profile.ratings = {};
   PAINTINGS.slice(0, 6).forEach((p) => {
     C.state.profile.ratings[p.id] = { primary: 9, advanced: {} };
   });
+  C.invalidateProfileView();
   const text = C.buildShareText();
   const t = C.computeTasteProfile(
     Object.entries(C.state.profile.ratings).map(([paintingId, r]) => ({ paintingId, ...r }))
@@ -389,6 +560,76 @@ check('share text is plain, non-empty, and mentions the archetype', () => {
   assert(text.includes(C.archetypeFor(t).name), 'archetype missing from share text');
   assert(!/<[a-z]/i.test(text), 'share text contains markup');
   C.state.profile.ratings = {};
+  C.invalidateProfileView();
+});
+
+check('the screen, the clipboard and the PNG agree on the hottest take', () => {
+  // These were three separately written sentences off three separate
+  // recomputations, so they could disagree about the user's own biggest
+  // disagreement.
+  C.state.profile.ratings = {};
+  const cold = [...PAINTINGS].sort((a, b) => b.community.average - a.community.average)[0];
+  PAINTINGS.slice(0, 8).forEach((p) => {
+    C.state.profile.ratings[p.id] = { primary: Math.round(p.community.average), advanced: {} };
+  });
+  C.state.profile.ratings[cold.id] = { primary: 1, advanced: {} };
+  C.invalidateProfileView();
+
+  const view = C.profileView();
+  assert(view.hottest.includes(cold.title), `view picked ${view.hottest}`);
+  assert(C.buildShareText().includes(view.hottest), 'share text disagrees with the view model');
+
+  const card = C.buildProfileCards(view.t).find((c) => c.label === 'Your hottest take');
+  assert(card.body.includes(String(view.t.hottest.entry.primary)), 'card disagrees with the view model');
+
+  C.state.profile.ratings = {};
+  C.invalidateProfileView();
+});
+
+check('escaping is on by default in the html tag, and raw is opt-in', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  assert(!C.html`<p>${evil}</p>`.includes('<img'), 'interpolation was not escaped');
+  assert(C.html`<p>${C.raw('<b>ok</b>')}</p>`.includes('<b>ok</b>'), 'raw() should pass markup through');
+  assert(C.escapeHtml(`it's`).includes('&#39;'), 'single quotes must be escaped for attribute safety');
+});
+
+check('safeUrl refuses a javascript: href but keeps relative paths', () => {
+  assert(C.safeUrl('https://commons.wikimedia.org/x') === 'https://commons.wikimedia.org/x', 'https dropped');
+  assert(C.safeUrl('data/images/x.jpg') === 'data/images/x.jpg', 'relative path dropped');
+  assert(C.safeUrl('javascript:alert(1)') === '', 'javascript: survived');
+  assert(C.safeUrl('  JaVaScRiPt:alert(1)') === '', 'case and padding bypassed the check');
+});
+
+check('a corrupted saved profile is repaired rather than trusted or discarded', () => {
+  const KEY = C.STORAGE_KEY;
+  const original = window.localStorage.getItem(KEY);
+
+  window.localStorage.setItem(KEY, JSON.stringify({
+    v: 1,
+    theme: 'chartreuse',
+    ratings: {
+      [PAINTINGS[0].id]: { primary: 8, advanced: { craft: 7, beauty: 'nine' } },
+      [PAINTINGS[1].id]: { primary: 'seven', advanced: {} },
+      [PAINTINGS[2].id]: null,
+      [PAINTINGS[3].id]: { primary: 42, advanced: {} }
+    }
+  }));
+
+  const p = C.loadProfile();
+  assert(p.theme === 'system', `bad theme survived as "${p.theme}"`);
+  assert(Object.keys(p.ratings).length === 1, `expected one salvageable rating, got ${Object.keys(p.ratings).length}`);
+  assert(p.ratings[PAINTINGS[0].id].primary === 8, 'the good rating was thrown away');
+  assert(p.ratings[PAINTINGS[0].id].advanced.beauty === undefined, 'a non-numeric axis was kept');
+  assert(p.ratings[PAINTINGS[0].id].advanced.craft === 7, 'the good axis was dropped');
+  assert(p.ratings[PAINTINGS[0].id].seenBefore === null, 'v1 rows should read as unasked, not as "no"');
+
+  // v1 data must migrate, not evaporate. The old loader returned an empty
+  // profile for any version it did not recognise.
+  assert(C.computeTasteProfile(Object.entries(p.ratings).map(([paintingId, r]) => ({ paintingId, ...r }))) !== null,
+    'a v1 profile did not survive the upgrade');
+
+  if (original === null) window.localStorage.removeItem(KEY);
+  else window.localStorage.setItem(KEY, original);
 });
 
 check('artist highlighting escapes markup and survives regex metacharacters', () => {
@@ -508,6 +749,20 @@ async function runFlow() {
     assert(/Wikimedia Commons/.test(credit.textContent), `credit read "${credit.textContent}"`);
     assert(credit.querySelector('a[href^="https://"]'), 'credit has no source link');
     assert(new RegExp(firstPainting.credit.license, 'i').test(credit.textContent), 'license not shown');
+  });
+
+  check('the full story can be put away again once it is open', () => {
+    const btn = document.getElementById('btn-dive-deeper');
+    const panel = document.getElementById('reveal-deep-dive');
+    btn.dispatchEvent(new window.Event('click'));
+    assert(panel.classList.contains('active'), 'deep dive did not open');
+    assert(btn.getAttribute('aria-expanded') === 'true', 'aria-expanded not set');
+    assert(!btn.classList.contains('hidden'), 'the only control that could close it hid itself');
+    assert(/Hide/.test(btn.textContent), `button still reads "${btn.textContent.trim()}"`);
+    btn.dispatchEvent(new window.Event('click'));
+    assert(!panel.classList.contains('active'), 'deep dive could not be closed');
+    assert(btn.getAttribute('aria-expanded') === 'false', 'aria-expanded not cleared');
+    btn.dispatchEvent(new window.Event('click'));
   });
 
   check('the deep dive renders one section per axis plus context', () => {
@@ -648,6 +903,153 @@ async function runFlow() {
     assert(JSON.parse(window.localStorage.getItem(C.STORAGE_KEY)).theme === C.state.profile.theme, 'theme not saved');
   });
 
+}
+
+// --- Keyboard, focus and the recognition question ---
+// None of this was covered before, which is how a double lock-in reachable only
+// from the keyboard survived: the mouse path was blocked by CSS.
+
+const key = (k) => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true }));
+
+async function runKeyboardFlow() {
+  group('Keyboard and focus');
+
+  window.localStorage.clear();
+  C.state.profile = C.loadProfile();
+  C.invalidateProfileView();
+
+  document.getElementById('btn-start-discover').dispatchEvent(new window.Event('click'));
+  await settle(400);
+
+  check('only the active screen is exposed to the keyboard and to screen readers', () => {
+    ['screen-landing', 'screen-painting', 'screen-reveal', 'screen-summary'].forEach((id) => {
+      const el = document.getElementById(id);
+      const active = id === 'screen-painting';
+      assert(el.hasAttribute('inert') === !active, `${id} inert state is wrong`);
+      assert(el.getAttribute('aria-hidden') === String(!active), `${id} aria-hidden is wrong`);
+    });
+  });
+
+  check('switching screens moves focus onto the new screen', () => {
+    const painting = document.getElementById('screen-painting');
+    assert(painting.contains(document.activeElement), 'focus was left on the screen the user just left');
+  });
+
+  check('a digit sets the primary rating', () => {
+    key('7');
+    assert(document.getElementById('primary-rating-display').textContent === '7', 'digit key did not register');
+  });
+
+  check('a digit does not hijack the primary slider while an advanced axis has focus', () => {
+    const craft = document.getElementById('slider-craft');
+    craft.focus();
+    key('2');
+    assert(
+      document.getElementById('primary-rating-display').textContent === '7',
+      'pressing a digit on an advanced slider overwrote the gut reaction'
+    );
+    craft.blur();
+  });
+
+  const target = C.state.deck[C.state.currentIndex];
+
+  check('two fast Enters record one rating, not two', () => {
+    const before = C.state.roundRatings.length;
+    key('Enter');
+    key('Enter'); // inside the 500ms lock-in window, before the screen swaps
+    const added = C.state.roundRatings.length - before;
+    assert(added === 1, `recorded ${added} ratings from a double press`);
+    const forTarget = C.state.roundRatings.filter((r) => r.paintingId === target.id).length;
+    assert(forTarget === 1, `${target.id} was recorded ${forTarget} times`);
+  });
+
+  check('re-arming the slider inside the lock-in window does not record again', () => {
+    // Found by driving the real app, not by the check above: clearing
+    // sliderInteracted was not enough, because any further slider input during
+    // the same 500ms window set it straight back to true. Typing "8, Enter, 9,
+    // Enter" quickly recorded the same painting twice.
+    const before = C.state.roundRatings.length;
+    key('9');
+    key('Enter');
+    const slider = document.getElementById('primary-rating-slider');
+    slider.value = 4;
+    slider.dispatchEvent(new window.Event('input'));
+    key('Enter');
+    assert(C.state.roundRatings.length === before, `recorded ${C.state.roundRatings.length - before} extra ratings`);
+    const forTarget = C.state.roundRatings.filter((r) => r.paintingId === target.id).length;
+    assert(forTarget === 1, `${target.id} was recorded ${forTarget} times`);
+  });
+
+  await settle(900);
+
+  check('the double press still advanced to the reveal exactly once', () => {
+    assert(C.state.screen === 'reveal', `ended on ${C.state.screen}`);
+    assert(document.getElementById('reveal-title').textContent === target.title, 'wrong painting revealed');
+  });
+
+  check('the reveal is announced rather than silently swapped in', () => {
+    const live = document.getElementById('sr-announce');
+    assert(live.getAttribute('role') === 'status', 'no live region role');
+    assert(live.getAttribute('aria-live') === 'polite', 'live region is not polite');
+  });
+
+  check('the recognition question records an answer and marks itself answered', () => {
+    document.getElementById('btn-seen-yes').dispatchEvent(new window.Event('click'));
+    assert(C.state.profile.ratings[target.id].seenBefore === true, 'answer not saved');
+    assert(document.getElementById('recognition').classList.contains('is-answered'), 'no visible acknowledgement');
+    assert(document.getElementById('btn-seen-yes').getAttribute('aria-pressed') === 'true', 'aria-pressed not set');
+    assert(JSON.parse(window.localStorage.getItem(C.STORAGE_KEY)).ratings[target.id].seenBefore === true,
+      'answer not persisted');
+  });
+
+  check('an unanswered recognition question stays null rather than defaulting to no', () => {
+    const fresh = C.state.deck.find((p) => p.id !== target.id && C.state.profile.ratings[p.id]);
+    if (!fresh) return; // only one painting rated so far in this pass
+    assert(C.state.profile.ratings[fresh.id].seenBefore === null, 'skipping was recorded as "no"');
+  });
+
+  // Rate out the round so the summary is reachable.
+  key('Enter');
+  await settle(400);
+  for (let i = C.state.currentIndex; i < C.state.deck.length; i++) {
+    key('5');
+    key('Enter');
+    await settle(900);
+    key('Enter');
+    await settle(400);
+  }
+
+  check('the keyboard reaches the summary and does not stop dead there', () => {
+    assert(C.state.screen === 'summary', `ended on ${C.state.screen}`);
+    assert(document.getElementById('screen-summary').contains(document.activeElement), 'focus never arrived');
+  });
+
+  check('Escape on the summary goes back to the landing screen', () => {
+    key('Escape');
+    assert(C.state.screen === 'landing', `Escape left us on ${C.state.screen}`);
+    assert(document.getElementById('screen-landing').getAttribute('aria-hidden') === 'false', 'landing still hidden');
+  });
+
+  check('Enter on the summary starts another round', () => {
+    C.state.roundRatings = [];
+    document.getElementById('btn-view-profile').dispatchEvent(new window.Event('click'));
+    assert(C.state.screen === 'summary', 'could not get back to the summary');
+    key('Enter');
+    assert(C.state.screen === 'landing', 'Enter did nothing on the summary');
+  });
+
+  check('an unknown screen name is ignored rather than throwing', () => {
+    const wasOn = C.state.screen;
+    C.switchScreen('not-a-screen');
+    assert(C.state.screen === wasOn, `state changed to ${C.state.screen} on an unknown screen name`);
+    C.switchScreen('landing');
+  });
+}
+
+async function main() {
+  await runFlow();
+  await runKeyboardFlow();
+
   console.log(`\n${passed} passed, ${failed} failed.`);
   if (failed) {
     console.error('\nFailures:');
@@ -656,7 +1058,7 @@ async function runFlow() {
   }
 }
 
-runFlow().catch((err) => {
+main().catch((err) => {
   console.error('Test harness crashed:', err);
   process.exit(1);
 });

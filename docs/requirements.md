@@ -18,6 +18,16 @@ taste-tracking of Letterboxd with the gut-reaction mechanics of a neal.fun toy.
   copy: the correct instinct is always to cut the intro, not to polish it.
 - **The payoff is self-knowledge**, not a score. The point of rating twenty
   paintings is finding out something about yourself at the end.
+- **Confidence is part of the claim.** Every card either earns its sentence or
+  says what it is still waiting for. Uncertainty is content, not an omission.
+  An app whose whole promise is self-knowledge cannot manufacture that
+  knowledge out of noise, so a claim off four paintings has to read differently
+  from the same claim off forty. This is stronger than the older "honest
+  numbers" rule below, which only required a figure to agree with the graph
+  beside it: local consistency is not support.
+- **The crowd is authored, and the app says so.** Community averages,
+  distributions and critic scores are hand-set per painting, not collected.
+  Presenting them as votes would be the one place the app actively lies.
 
 ## Feature Requirements
 
@@ -59,6 +69,15 @@ Computed from the saved profile, no backend:
 4. **Movement and era affinity**: reported only where there are enough samples
    to mean anything.
 5. **Axis lean**: which dimensions you reward relative to your own average.
+6. **Recognition premium**: how much higher you score works you already knew.
+   Asked as one optional question after each reveal, once the answer can no
+   longer contaminate the blind rating. It is the only measure here that does
+   not lean on the authored crowd, and it is the only one that tests the
+   blind-first premise rather than assuming it.
+7. **Every card states its own footing.** A card below its sample threshold
+   renders as what it is waiting for ("two more Romantics and this says
+   something"), not as silence and not as a confident sentence. Silence makes
+   the app look empty; a confident sentence off two paintings makes it a liar.
 
 ### Persistence
 1. Ratings survive a reload. Rounds are ten paintings, dealt unseen-first.

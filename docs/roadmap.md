@@ -26,20 +26,37 @@
   - Taste profile can be saved as a 1200x630 PNG, drawn on canvas so the app
     keeps its zero runtime dependencies.
 
-## Next up (v0.7)
+## v0.7: earning the payoff
 
-Small, shippable, no backend required.
+The theme is the new principle in `requirements.md`: *confidence is part of the
+claim*. A critique on 2026-08-08 found that the taste profile, which is the
+entire promised payoff, was manufacturing self-knowledge from noise. It printed
+"You would have been happier before 1800" off a Pearson r of 0.26 on ten
+paintings, one of which was an Ancient Egyptian tomb painting parsed as the year
+1350 AD. It named a movement affinity from a two-painting mean. It called you
+The Contrarian off a statistic that cannot tell disagreement apart from marking
+everything low. Everything below follows from fixing that.
 
-- **Deploy to GitHub Pages.** The only thing between this and a public URL is
-  pushing it. Nothing needs building.
-- **A shareable permalink.** The PNG travels but does not link back. Encoding a
-  profile into a URL hash would let one person's result open in another
-  person's browser, which is the cheapest possible version of the social
-  feature in Phase 2.
-- **Per-axis reveal comparison in the profile**, not just the round. The axis
-  lean card is the most interesting output and currently the least visual.
-- **Keyboard support on the summary screen.** The rating loop is fully
-  keyboard-driven and then it stops.
+- **Honest statistics.** Midrank percentiles, signed year parsing, real sample
+  gates with a "still waiting" state on every card, and a Contrarian test that
+  measures spread around your own level instead of distance from the crowd.
+- **A structural pass first**, because the statistics live inside functions that
+  are recomputed three times and worded three different ways. Screen identity
+  moves into state, the profile becomes one memoized view model, and escaping
+  moves into a tagged template instead of being split across call sites.
+- **Correctness and accessibility.** Inactive screens are hidden by opacity
+  alone, so the whole app is a tab-order trap. Focus is never moved after a
+  screen change. Enter twice inside the lock-in window records one painting
+  twice.
+- **Deploy to GitHub Pages.** README, licence, favicon, share metadata, CI.
+  Nothing needs building.
+- **The recognition axis.** One optional post-reveal question, "had you seen
+  this before?", yielding a recognition premium. It is the only measure in the
+  app that does not depend on the authored crowd, and the only one that tests
+  the blind-first premise instead of assuming it.
+
+Carried forward, not started: the shareable permalink (encode a profile into a
+URL hash) and a more visual axis-lean card.
 
 Deliberately not doing: the A/B developer toggle for the checkmark-slider
 submission from the old v0.3 plan. It was an open question that never got

@@ -1,0 +1,26 @@
+name: test
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - run: npm ci
+
+      # The suite already shells out to `generate_data.js --check`, so a source
+      # edit committed without rebuilding data/paintings.js fails here rather
+      # than shipping a stale generated file. It also verifies the JPEG magic
+      # bytes of every image, which is the regression that motivated the suite
+      # in the first place.
+      - run: npm test

@@ -28,6 +28,10 @@
   --accent-gold: #d4a853;
   --accent-gold-soft: rgba(212, 168, 83, 0.15);
   --accent-gold-glow: rgba(212, 168, 83, 0.3);
+
+  /* Width of the side column on landscape viewports. The counter offset is
+     derived from it. */
+  --rating-column: 400px;
   --accent-cool: #7fa7c4;
 
   --rating-low: #8b6f5e;
@@ -103,11 +107,37 @@
   --on-accent: #fffdf8;
 }
 
+/* 100%, not a hard 16px. Pinning the root font size overrides the browser text
+   size the user set for themselves, which in an app whose smallest labels sit
+   at 0.65rem is the difference between readable and not. */
 html {
-  font-size: 16px;
+  font-size: 100%;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+/* Visible to a screen reader, to nothing else. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.noscript {
+  max-width: 34rem;
+  margin: 12vh auto;
+  padding: var(--space-xl);
+  text-align: center;
+}
+
+.noscript h1 { font-family: var(--font-display); margin-bottom: var(--space-md); }
+.noscript p { color: var(--text-secondary); }
 
 body {
   font-family: var(--font-body);
@@ -151,11 +181,14 @@ body {
 /* --- Theme toggle --- */
 .theme-toggle {
   position: fixed;
-  top: var(--space-md);
-  left: var(--space-md);
+  /* viewport-fit=cover is set so the artwork can reach the edges, which also
+     means fixed chrome lands under the notch and the home indicator unless it
+     is inset explicitly. */
+  top: calc(var(--space-md) + env(safe-area-inset-top));
+  left: calc(var(--space-md) + env(safe-area-inset-left));
   z-index: var(--z-overlay);
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: var(--radius-full);
@@ -263,7 +296,9 @@ body {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
-  padding: var(--space-xs);
+  /* 0.85rem text with 4px of padding is a 24px tap target. */
+  padding: var(--space-xs) var(--space-sm);
+  min-height: 44px;
 }
 
 /* About panel. Collapsed by default so the landing screen stays sparse:
@@ -357,8 +392,8 @@ body {
 
 .painting__counter {
   position: absolute;
-  top: var(--space-md);
-  right: var(--space-lg);
+  top: calc(var(--space-md) + env(safe-area-inset-top));
+  right: calc(var(--space-lg) + env(safe-area-inset-right));
   font-family: var(--font-display);
   font-size: 0.85rem;
   color: var(--text-muted);
@@ -494,7 +529,10 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--text-muted);
+  /* Was --text-muted, which against the --bg-elevated track landed at roughly
+     1.4:1 in the light theme: the handle was invisible until you touched it,
+     on the one control the whole app depends on. */
+  background: var(--text-secondary);
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   transition: transform var(--duration-fast), background var(--duration-fast);
@@ -505,7 +543,10 @@ body {
   height: 32px;
   border: none;
   border-radius: 50%;
-  background: var(--text-muted);
+  /* Was --text-muted, which against the --bg-elevated track landed at roughly
+     1.4:1 in the light theme: the handle was invisible until you touched it,
+     on the one control the whole app depends on. */
+  background: var(--text-secondary);
   cursor: pointer;
   transition: transform var(--duration-fast), background var(--duration-fast);
 }
@@ -574,6 +615,7 @@ body {
   color: var(--text-muted);
   cursor: pointer;
   padding: var(--space-xs) var(--space-md);
+  min-height: 44px;
   border: none;
   background: none;
   transition: color var(--duration-fast);
@@ -1234,7 +1276,8 @@ body {
   font-family: var(--font-body);
   font-size: 0.78rem;
   cursor: pointer;
-  padding: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 3px;
   align-self: center;
@@ -1251,6 +1294,92 @@ body {
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: var(--radius-full); }
+
+.reveal__dive-btn .chevron {
+  display: inline-block;
+  font-size: 0.7em;
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.reveal__dive-btn.is-open .chevron { transform: rotate(180deg); }
+
+/* --- Recognition question --- */
+/* Asked after the reveal, so it can never bias a blind rating. Deliberately
+   quiet: it is optional, and an unanswered question is a valid state. */
+
+.recognition {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0;
+  padding: var(--space-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+
+.recognition__question {
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.recognition__buttons { display: flex; gap: var(--space-sm); }
+
+.recognition__btn {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: color var(--duration-fast), border-color var(--duration-fast);
+}
+
+.recognition__btn:hover { color: var(--text-primary); border-color: var(--accent-gold); }
+
+.recognition__btn[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent-gold);
+  border-color: var(--accent-gold);
+}
+
+.recognition.is-answered { opacity: 0.6; }
+.recognition.is-answered .recognition__btn:not([aria-pressed="true"]) { opacity: 0.5; }
+
+/* --- Pending profile cards --- */
+/* A card that has not earned its sentence yet says what it is waiting for. It
+   has to read as a placeholder and not as a finding, or the honesty is
+   cosmetic. See "confidence is part of the claim" in docs/requirements.md. */
+
+.profile-card.is-pending {
+  border-style: dashed;
+  background: transparent;
+}
+
+.profile-card.is-pending .profile-card__value {
+  color: var(--text-muted);
+  font-size: 1.1rem;
+}
+
+.profile-card.is-pending .profile-card__text { color: var(--text-muted); }
+
+.summary__keyboard-hint {
+  margin-top: var(--space-lg);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* The round list is an ordered list now: it is literally a ranking. */
+.summary__paintings { list-style: none; }
 
 /* --- Responsive --- */
 
@@ -1271,7 +1400,7 @@ body {
   }
 
   .rating-section {
-    width: 400px;
+    width: var(--rating-column);
     flex-shrink: 0;
     justify-content: center;
     padding: var(--space-2xl) var(--space-xl);
@@ -1280,16 +1409,25 @@ body {
     overflow-y: auto;
   }
 
-  .painting__counter { right: 420px; }
+  /* Derived from the column width rather than restated as 420, so widening the
+     column cannot silently desync the counter from the edge it tracks. */
+  .painting__counter { right: calc(var(--rating-column) + var(--space-lg) + env(safe-area-inset-right)); }
 }
 
 @media (min-width: 768px) and (max-width: 899px) {
   .painting__image-container { padding: var(--space-3xl) var(--space-2xl) var(--space-lg); }
 }
 
-/* Short landscape windows: shrink the oversized score readout so the painting
-   is not squeezed out by a decorative number. */
-@media (max-height: 700px) and (max-width: 899px) {
+/* Short viewports: shrink the oversized score readout so the painting is not
+   squeezed out by a decorative number.
+
+   The max-width:899px this used to carry left a real gap. A 1024x450 landscape
+   tablet is too wide for this rule and too short for the side-column rule
+   above, so it got the stacked phone layout at full desktop scale: 48px of
+   padding, a 4rem score and a chunky button, with the artwork reduced to a
+   sliver. Keying off height alone covers it, and the side-column rule wins
+   where both apply. */
+@media (max-height: 700px) {
   .rating__value-display { font-size: 2.6rem; }
   .rating-section { gap: var(--space-xs); padding-bottom: var(--space-md); }
   .rating__submit { padding: 12px 40px; font-size: 1.05rem; }

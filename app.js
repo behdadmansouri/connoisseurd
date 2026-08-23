@@ -23,6 +23,40 @@ const ADVANCED_AXES = [
 ];
 
 const STORAGE_KEY = 'connoisseurd:v1';
+const SCHEMA_VERSION = 2;
+
+const THEMES = ['system', 'dark', 'light'];
+const THEME_ICON = { system: '◐', dark: '☾', light: '☀' };
+const THEME_LABEL = {
+  system: 'Theme: follows your system',
+  dark: 'Theme: dark',
+  light: 'Theme: light'
+};
+
+// --- Thresholds ---
+// Every one of these is the line between "this card says something" and "this
+// card is noise wearing a sentence". They live here rather than inline so the
+// honesty of the taste profile is auditable in one place. See the "confidence
+// is part of the claim" principle in docs/requirements.md.
+
+const MIN_FOR_ARCHETYPE = 5;   // below this, no label at all
+const MIN_FOR_CORRELATION = 8; // Pearson is defined at 3 and meaningless until far later
+const MIN_PER_MOVEMENT = 3;    // a mean of two paintings is not an affinity
+const MIN_MOVEMENTS = 2;       // need a top and a bottom to compare
+const MIN_PER_AXIS = 3;        // an axis nudged once is not a lean
+const MIN_AXES = 2;
+const HOT_TAKE_GAP = 1.5;      // smallest gap worth calling a take
+const CONTRARIAN_SPREAD = 2.0; // spread around your own level, not distance from the crowd
+const LEVEL_GAP = 1.0;         // generous or harsh, before ordering is considered
+const ERA_R = 0.35;
+const DIVERGENT_AXIS = 2.5;    // reveal marks an axis as a disagreement
+const HOT_VERDICT_GAP = 2.5;
+const CONSENSUS_GAP = 0.5;
+const SPLIT_ROOM = 0.75;       // polarization above which the room is genuinely split
+const CANON_CUTOFF = 8.5;
+const CALIBRATION_THUMBS = 8;
+const LOCK_IN_MS = 500;
+const TRANSITION_FALLBACK_MS = 800;
 
 // --- Storage ---
 // localStorage throws in some private-browsing modes and is absent under
@@ -61,24 +95,69 @@ const storage = {
 };
 
 function emptyProfile() {
-  return { v: 1, theme: 'system', ratings: {}, rounds: 0 };
+  return { v: SCHEMA_VERSION, theme: 'system', ratings: {}, rounds: 0 };
 }
 
+const isRating = (n) => Number.isFinite(n) && n >= 1 && n <= 10;
+
+/**
+ * Reads the saved profile, migrating and validating rather than trusting it.
+ *
+ * The old version rejected any version it did not recognise and handed back an
+ * empty profile, which meant the first schema change would have silently erased
+ * everyone's history. It also spread the stored object over the defaults with
+ * no field checks, so one corrupted entry, a string where a number belonged,
+ * propagated NaN through every mean and correlation and rendered the whole
+ * summary as "NaN". Both are cheap to prevent and expensive to discover.
+ */
 function loadProfile() {
   const stored = storage.read();
-  if (!stored || stored.v !== 1 || typeof stored.ratings !== 'object') return emptyProfile();
-  return { ...emptyProfile(), ...stored };
+  if (!stored || typeof stored !== 'object' || typeof stored.ratings !== 'object' || !stored.ratings) {
+    return emptyProfile();
+  }
+
+  const profile = emptyProfile();
+
+  if (THEMES.indexOf(stored.theme) !== -1) profile.theme = stored.theme;
+  if (Number.isFinite(stored.rounds) && stored.rounds >= 0) profile.rounds = stored.rounds;
+
+  Object.entries(stored.ratings).forEach(([id, r]) => {
+    if (!r || typeof r !== 'object' || !isRating(r.primary)) return;
+
+    const advanced = {};
+    ADVANCED_AXES.forEach((axis) => {
+      const v = r.advanced && r.advanced[axis.id];
+      if (isRating(v)) advanced[axis.id] = v;
+    });
+
+    profile.ratings[id] = {
+      primary: r.primary,
+      advanced,
+      at: Number.isFinite(r.at) ? r.at : null,
+      // v1 had no recognition field. Absent stays absent rather than becoming
+      // false, so "never asked" and "said no" do not collapse into each other.
+      seenBefore: typeof r.seenBefore === 'boolean' ? r.seenBefore : null
+    };
+  });
+
+  return profile;
 }
 
 // --- State ---
 
 const state = {
+  screen: 'landing',
   profile: loadProfile(),
   deck: [],
   currentIndex: 0,
   roundRatings: [], // [{ paintingId, primary, advanced }] for this round only
   currentAdvanced: {},
   sliderInteracted: false,
+  // True between locking a rating in and the reveal actually appearing. The
+  // screen does not change for 500ms after lock-in, so without this the
+  // painting screen stays fully live and re-arms itself the moment the slider
+  // moves again.
+  awaitingReveal: false,
   undoSnapshot: null
 };
 
@@ -94,14 +173,68 @@ function escapeHtml(s) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Tagged template that escapes every interpolation by default.
+ *
+ * Before this existed, escaping was split across call sites: buildProfileCards
+ * escaped some of its fields at construction time and renderSummaryScreen
+ * injected the result raw, so whether a given value was safe depended on which
+ * of two functions you happened to be reading. Escaping by default and marking
+ * the deliberate exceptions with raw() puts the decision at the point of use.
+ */
+const RAW = '__raw__';
+const raw = (s) => ({ [RAW]: String(s) });
+
+function html(strings, ...values) {
+  return strings.reduce((out, chunk, i) => {
+    if (i >= values.length) return out + chunk;
+    const v = values[i];
+    if (v === null || v === undefined || v === false) return out + chunk;
+    return out + chunk + (v && v[RAW] !== undefined ? v[RAW] : escapeHtml(v));
+  }, '');
+}
+
+/**
+ * escapeHtml is the wrong tool for an href: it would happily pass through
+ * `javascript:`. Data is generated and trusted today, but the escaper should
+ * not be the only thing standing between that and an injection.
+ */
+function safeUrl(u) {
+  const s = String(u || '').trim();
+  // Anything carrying a scheme has to be http(s). No scheme means a relative
+  // path, which is how every image in the app is referenced.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return /^https?:$/i.test(s.slice(0, s.indexOf(':') + 1)) ? s : '';
+  return s;
+}
+
 const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+/** "+1.4" / "-0.3". Written out four times before this existed. */
+const fmtSigned = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+
+/**
+ * Years are free text: "1889", "c. 1665", "1884-1886", "c. 1350 BC".
+ *
+ * The old version stripped non-digits and took the first four, which turned the
+ * Ancient Egyptian tomb painting into the year 1350 AD. It did not even read as
+ * an outlier: it landed mid-range and quietly corrupted the era correlation for
+ * every user who saw that painting.
+ */
+function parseYear(rawYear) {
+  const s = String(rawYear || '');
+  const m = s.match(/\d{1,4}/);
+  if (!m) return null;
+  const n = parseInt(m[0], 10);
+  return /\bB\.?\s?C\.?E?\.?\b/i.test(s) ? -n : n;
+}
 
 /** Pearson correlation. Returns null when it would be undefined or meaningless. */
 function pearson(xs, ys) {
@@ -123,16 +256,43 @@ function pearson(xs, ys) {
   return num / Math.sqrt(dx * dy);
 }
 
-/** Share of community votes strictly below `rating`, as a percentage. */
-function percentileBelow(distribution, rating) {
+/**
+ * Midrank percentile: votes strictly below, plus half the votes that tied.
+ *
+ * The old version counted only votes strictly below, which understated the
+ * result by the entire weight of the ties. Giving The Starry Night a perfect 10
+ * reported "kinder than 46% of voters" for the highest score available, because
+ * the 54% who also said 10 were counted against the user. Ties are the single
+ * biggest bucket in a 1-10 distribution, so ignoring them is not a rounding
+ * detail. Midrank is the standard fix and makes the all-agree case read 50,
+ * which is the honest answer to "where do you sit" when everyone sits together.
+ */
+function percentileRank(distribution, rating) {
   let below = 0;
+  let equal = 0;
   let total = 0;
   for (let i = 1; i <= 10; i++) {
     const c = distribution[i] || 0;
     total += c;
     if (i < rating) below += c;
+    else if (i === rating) equal += c;
   }
-  return total ? (below / total) * 100 : 0;
+  return total ? ((below + equal / 2) / total) * 100 : 0;
+}
+
+// --- Data access ---
+// Three separate call sites used to do a linear find() over the whole set, one
+// of them inside a slider input handler, which made calibration an O(rated x 40)
+// scan per pixel of drag.
+
+let paintingIndex = null;
+
+function paintingById(id) {
+  if (!paintingIndex) {
+    paintingIndex = new Map();
+    (window.PAINTINGS_DATA || []).forEach((p) => paintingIndex.set(p.id, p));
+  }
+  return paintingIndex.get(id) || null;
 }
 
 // --- DOM ---
@@ -145,6 +305,7 @@ const screens = {
 };
 
 const els = {
+  announcer: byId('sr-announce'),
   themeBtn: byId('btn-theme'),
   themeIcon: byId('theme-icon'),
 
@@ -154,6 +315,7 @@ const els = {
   aboutPanel: byId('about-panel'),
 
   bgBlur: byId('painting-bg-blur'),
+  progressTrack: byId('progress-track'),
   progressBar: byId('progress-bar'),
   counter: byId('painting-counter'),
   image: byId('current-painting'),
@@ -184,6 +346,9 @@ const els = {
   revMedium: byId('reveal-medium'),
   revLocation: byId('reveal-location'),
   revCredit: byId('reveal-credit'),
+  recognition: byId('recognition'),
+  btnSeenYes: byId('btn-seen-yes'),
+  btnSeenNo: byId('btn-seen-no'),
   revKiller: byId('reveal-killer'),
   revAxisSection: byId('reveal-axis-section'),
   btnDiveDeeper: byId('btn-dive-deeper'),
@@ -204,14 +369,6 @@ const els = {
 };
 
 // --- Theme ---
-
-const THEMES = ['system', 'dark', 'light'];
-const THEME_ICON = { system: '◐', dark: '☾', light: '☀' };
-const THEME_LABEL = {
-  system: 'Theme: follows your system',
-  dark: 'Theme: dark',
-  light: 'Theme: light'
-};
 
 const systemLight =
   typeof window.matchMedia === 'function'
@@ -249,10 +406,22 @@ function cycleTheme() {
 
 function init() {
   if (typeof window.PAINTINGS_DATA === 'undefined' || !window.PAINTINGS_DATA.length) {
-    screens.landing.innerHTML =
-      '<div class="landing__content"><h2>Could not load the paintings.</h2>' +
-      '<p class="landing__detail">data/paintings.js did not load. If you are opening this ' +
-      'from a file path, try serving the folder instead.</p></div>';
+    // Replacing landing.innerHTML would destroy nodes that `els` already holds
+    // references to. It happens to be safe today only because this path returns
+    // immediately, which is a trap for whoever adds a line below it next.
+    const content = screens.landing.querySelector('.landing__content');
+    if (content) {
+      content.textContent = '';
+      content.appendChild(Object.assign(document.createElement('h2'), {
+        textContent: 'Could not load the paintings.'
+      }));
+      content.appendChild(Object.assign(document.createElement('p'), {
+        className: 'landing__detail',
+        textContent:
+          'data/paintings.js did not load. If you are opening this from a file path, ' +
+          'try serving the folder instead.'
+      }));
+    }
     return;
   }
 
@@ -292,7 +461,9 @@ function bindEvents() {
   els.btnSubmit.addEventListener('click', handleLockIn);
   els.btnNext.addEventListener('click', handleNext);
 
-  els.btnDiveDeeper.addEventListener('click', openDeepDive);
+  els.btnDiveDeeper.addEventListener('click', toggleDeepDive);
+  els.btnSeenYes.addEventListener('click', () => recordRecognition(true));
+  els.btnSeenNo.addEventListener('click', () => recordRecognition(false));
 
   els.btnRestart.addEventListener('click', () => {
     switchScreen('landing');
@@ -366,17 +537,51 @@ function startRound(mode) {
  * Both screens are position:fixed and opacity-transitioned, so swapping the
  * class on both in the same frame gives the same fade with no dead window and
  * no timer to lose.
+ *
+ * This is also the only writer of state.screen. Every guard in the app used to
+ * ask the DOM whether a screen was active, which made routing state something
+ * you had to reconstruct from class names, and made the double lock-in bug
+ * possible: the screen swap happens on a 500ms timer, so for half a second the
+ * DOM still said "painting" while a rating had already been recorded.
+ *
+ * The inert attribute is what actually hides the other three screens. Opacity
+ * and pointer-events hide them from sight and from the mouse only, so before
+ * this the landing screen's tab order walked you through "Lock it in", "Next
+ * painting" and "Erase my profile", all invisible and all still activatable,
+ * and a screen reader read all four screens as one continuous page.
  */
 function switchScreen(name) {
   const target = screens[name];
-  const current = Object.values(screens).find((s) => s.classList.contains('active'));
-  if (current === target) return;
+  if (!target) return;
 
-  target.classList.add('active');
-  if (current) current.classList.remove('active');
+  state.screen = name;
+
+  Object.entries(screens).forEach(([key, el]) => {
+    const active = key === name;
+    el.classList.toggle('active', active);
+    el.toggleAttribute('inert', !active);
+    el.setAttribute('aria-hidden', String(!active));
+  });
 
   target.scrollTop = 0;
   if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+
+  // Focus used to stay on the button that was just pressed, which now belongs
+  // to an invisible screen, so the next Tab landed somewhere arbitrary and the
+  // app read as keyboard-dead.
+  const heading = target.querySelector('[data-screen-focus]') || target;
+  if (typeof heading.focus === 'function') heading.focus({ preventScroll: true });
+}
+
+/** Polite announcement for changes that are purely visual otherwise. */
+function announce(message) {
+  if (!els.announcer) return;
+  els.announcer.textContent = '';
+  // Same text twice in a row is not re-read by most screen readers unless the
+  // node is genuinely cleared first.
+  window.setTimeout(() => {
+    els.announcer.textContent = message;
+  }, 50);
 }
 
 // --- Painting screen ---
@@ -385,6 +590,7 @@ function loadCurrentPainting() {
   const p = state.deck[state.currentIndex];
 
   state.sliderInteracted = false;
+  state.awaitingReveal = false;
   state.currentAdvanced = {};
 
   els.primarySlider.value = 5;
@@ -412,7 +618,17 @@ function loadCurrentPainting() {
   els.counter.textContent = `${state.currentIndex + 1} / ${state.deck.length}`;
   // Track the counter beside it. v0.4 divided by the raw index, so the bar sat
   // at 90% while the counter read 10 / 10.
-  els.progressBar.style.width = `${((state.currentIndex + 1) / state.deck.length) * 100}%`;
+  const pct = ((state.currentIndex + 1) / state.deck.length) * 100;
+  els.progressBar.style.width = `${pct}%`;
+  if (els.progressTrack) {
+    els.progressTrack.setAttribute('aria-valuenow', String(Math.round(pct)));
+    els.progressTrack.setAttribute('aria-valuetext', `Painting ${state.currentIndex + 1} of ${state.deck.length}`);
+  }
+
+  // The error handler below rewrites this, and nothing used to put it back, so
+  // one broken image made every later painting in the round announce itself as
+  // having failed to load.
+  els.image.alt = 'An unidentified painting, shown without its title or artist';
 
   els.image.classList.remove('loaded');
   els.bgBlur.classList.remove('loaded');
@@ -480,6 +696,8 @@ function toggleAdvanced() {
 }
 
 function handlePrimaryInput(e) {
+  // The rating is already committed and the reveal is on its way in.
+  if (state.awaitingReveal) return;
   state.sliderInteracted = true;
   const val = parseInt(e.target.value, 10);
 
@@ -501,9 +719,9 @@ function renderCalibration(val) {
   const currentId = state.deck[state.currentIndex].id;
   const matches = Object.entries(state.profile.ratings)
     .filter(([id, r]) => r.primary === val && id !== currentId)
-    .map(([id]) => window.PAINTINGS_DATA.find((p) => p.id === id))
+    .map(([id]) => paintingById(id))
     .filter(Boolean)
-    .slice(0, 8);
+    .slice(0, CALIBRATION_THUMBS);
 
   if (!matches.length) {
     els.calibrationContainer.classList.add('hidden');
@@ -514,7 +732,7 @@ function renderCalibration(val) {
   els.calibrationThumbs.innerHTML = matches
     .map(
       (p) =>
-        `<img src="${escapeHtml(p.image)}" class="rating__calibration-thumb" alt="${escapeHtml(p.title)}" title="${escapeHtml(p.title)}, ${escapeHtml(p.artist)}">`
+        html`<img src="${safeUrl(p.image)}" class="rating__calibration-thumb" alt="${p.title}" title="${p.title}, ${p.artist}">`
     )
     .join('');
   els.calibrationContainer.classList.remove('hidden');
@@ -523,12 +741,18 @@ function renderCalibration(val) {
 function handleKeydown(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-  const tag = document.activeElement && document.activeElement.tagName;
-  const typing = tag === 'INPUT' && document.activeElement.type !== 'range';
+  const active = document.activeElement;
+  const tag = active && active.tagName;
+  const typing =
+    (tag === 'INPUT' && active.type !== 'range') || tag === 'TEXTAREA' || (active && active.isContentEditable);
   if (typing) return;
 
-  if (screens.painting.classList.contains('active')) {
+  if (state.screen === 'painting') {
     if (/^[0-9]$/.test(e.key)) {
+      // Digits used to be captured no matter what had focus, so pressing 8 while
+      // adjusting the Craft slider silently overwrote the gut reaction the user
+      // had already set on a completely different control.
+      if (active && active.classList && active.classList.contains('rating__advanced-slider')) return;
       e.preventDefault();
       const val = e.key === '0' ? 10 : parseInt(e.key, 10);
       els.primarySlider.value = val;
@@ -541,18 +765,44 @@ function handleKeydown(e) {
     return;
   }
 
-  if (screens.reveal.classList.contains('active')) {
+  if (state.screen === 'reveal') {
     if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') {
       e.preventDefault();
       handleNext();
+    }
+    return;
+  }
+
+  // The rating loop was fully keyboard-driven and then stopped dead here, with
+  // focus still on the reveal's now-invisible Next button.
+  if (state.screen === 'summary') {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      els.btnRestart.click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      switchScreen('landing');
+      updateLandingProgress();
     }
   }
 }
 
 function handleLockIn() {
-  // Being on the painting screen is the guard: the first call swaps away from
-  // it, so a double-click cannot record two ratings.
-  if (!state.sliderInteracted || !screens.painting.classList.contains('active')) return;
+  if (!state.sliderInteracted || state.awaitingReveal || state.screen !== 'painting') return;
+
+  // Setting this first is the actual guard, and it has to be a latch rather
+  // than just clearing sliderInteracted.
+  //
+  // The original guard relied on the screen having already swapped, but the
+  // swap is inside a 500ms timeout below, and the keyboard path calls this
+  // function directly rather than clicking the button, so it bypassed the CSS
+  // pointer-events lock that hid the problem from the mouse. Clearing
+  // sliderInteracted stopped a repeated Enter, but any further slider input
+  // inside that same 500ms window set it straight back to true, so "8, Enter,
+  // 9, Enter" typed quickly still recorded the same painting twice and listed
+  // it twice on the summary.
+  state.awaitingReveal = true;
+  state.sliderInteracted = false;
 
   const painting = state.deck[state.currentIndex];
   const primary = parseInt(els.primarySlider.value, 10);
@@ -563,13 +813,35 @@ function handleLockIn() {
 
   const entry = { paintingId: painting.id, primary, advanced };
   state.roundRatings.push(entry);
-  state.profile.ratings[painting.id] = { primary, advanced, at: Date.now() };
+  state.profile.ratings[painting.id] = { primary, advanced, at: Date.now(), seenBefore: null };
   storage.write(state.profile);
+  invalidateProfileView();
 
   setTimeout(() => {
     renderRevealScreen(painting, entry);
     switchScreen('reveal');
-  }, 500);
+  }, LOCK_IN_MS);
+}
+
+/**
+ * The recognition answer, recorded after the reveal so it cannot bias the
+ * blind rating. Optional by design: skipping leaves it null, which is a
+ * different thing from "no" and is counted as neither.
+ */
+function recordRecognition(seen) {
+  const painting = state.deck[state.currentIndex];
+  if (!painting) return;
+
+  const saved = state.profile.ratings[painting.id];
+  if (!saved) return;
+
+  saved.seenBefore = seen;
+  storage.write(state.profile);
+  invalidateProfileView();
+
+  els.recognition.classList.add('is-answered');
+  els.btnSeenYes.setAttribute('aria-pressed', String(seen));
+  els.btnSeenNo.setAttribute('aria-pressed', String(!seen));
 }
 
 // --- Reveal screen ---
@@ -598,28 +870,41 @@ function highlightArtist(text, artist) {
  * write-ups. The explicit height is cleared once the transition finishes so
  * the section can still grow if anything reflows underneath it.
  */
+function toggleDeepDive() {
+  if (els.revealDeepDive.classList.contains('active')) closeDeepDive();
+  else openDeepDive();
+}
+
 function openDeepDive() {
   const el = els.revealDeepDive;
-  els.btnDiveDeeper.classList.add('hidden');
+  // The button used to hide itself here, and closeDeepDive only ever ran on the
+  // next render, so once the story was open there was no way to put it away.
   els.btnDiveDeeper.setAttribute('aria-expanded', 'true');
+  els.btnDiveDeeper.classList.add('is-open');
+  els.btnDiveDeeper.firstChild.textContent = 'Hide the full story ';
   el.classList.add('active');
   el.style.maxHeight = `${el.scrollHeight}px`;
 
-  const done = () => {
+  const done = (e) => {
+    // The panel transitions both max-height and opacity, and transitionend
+    // bubbles. Without these checks the shorter opacity transition fired first
+    // and snapped the panel to full height instead of easing it open.
+    if (e && (e.target !== el || e.propertyName !== 'max-height')) return;
     el.style.maxHeight = 'none';
     el.removeEventListener('transitionend', done);
   };
   el.addEventListener('transitionend', done);
   // transitionend never fires if the transition is disabled or the tab is not
   // painting, so make sure the section opens either way.
-  setTimeout(done, 800);
+  setTimeout(done, TRANSITION_FALLBACK_MS);
 }
 
 function closeDeepDive() {
   els.revealDeepDive.classList.remove('active');
   els.revealDeepDive.style.maxHeight = '';
-  els.btnDiveDeeper.classList.remove('hidden');
+  els.btnDiveDeeper.classList.remove('hidden', 'is-open');
   els.btnDiveDeeper.setAttribute('aria-expanded', 'false');
+  els.btnDiveDeeper.firstChild.textContent = 'Read the full story ';
 }
 
 function renderRevealScreen(p, userRating) {
@@ -633,18 +918,24 @@ function renderRevealScreen(p, userRating) {
   els.revCommTotal.textContent = `${p.community.totalRatings.toLocaleString()} ratings`;
   els.revCritic.textContent = p.criticRating.toFixed(1);
 
-  const pct = percentileBelow(p.community.distribution, userRating.primary);
+  const pct = percentileRank(p.community.distribution, userRating.primary);
   const gap = userRating.primary - p.community.average;
   els.revVerdict.textContent =
-    Math.abs(gap) < 0.5
+    Math.abs(gap) < CONSENSUS_GAP
       ? 'Dead on consensus'
       : `${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'above' : 'below'} the crowd`;
-  els.revVerdict.classList.toggle('is-hot', Math.abs(gap) >= 2.5);
+  els.revVerdict.classList.toggle('is-hot', Math.abs(gap) >= HOT_VERDICT_GAP);
 
+  // Always saying "kinder than" meant a rating of 1 read "kinder than 0% of
+  // voters", which is a strange way to tell someone they were the harshest
+  // person in the room.
+  const rank = Math.round(pct);
+  const standing =
+    rank >= 55 ? `Kinder than ${rank}% of them`
+      : rank <= 45 ? `Harsher than ${100 - rank}% of them`
+        : 'Right in the middle of them';
   els.revSplitNote.textContent =
-    p.community.polarization >= 0.75
-      ? `You are kinder than ${Math.round(pct)}% of voters, and this one splits the room`
-      : `Kinder than ${Math.round(pct)}% of voters`;
+    p.community.polarization >= SPLIT_ROOM ? `${standing}, and this one splits the room` : standing;
 
   renderHistogram(p.community.distribution, userRating.primary);
 
@@ -666,6 +957,18 @@ function renderRevealScreen(p, userRating) {
   renderCredit(p);
   els.revKiller.innerHTML = highlightArtist(p.story.killer, p.artist);
   renderAxisSections(p, userRating);
+  resetRecognition();
+
+  announce(
+    `${p.title} by ${p.artist}. You gave it ${userRating.primary}. ` +
+      `The crowd averages ${p.community.average.toFixed(1)}, critics ${p.criticRating.toFixed(1)}.`
+  );
+}
+
+function resetRecognition() {
+  els.recognition.classList.remove('is-answered');
+  els.btnSeenYes.setAttribute('aria-pressed', 'false');
+  els.btnSeenNo.setAttribute('aria-pressed', 'false');
 }
 
 /**
@@ -681,17 +984,24 @@ function renderAxisSections(p, userRating) {
       text: p.story.axesText.context,
       compare: ''
     },
-    ...ADVANCED_AXES.map((axis) => {
+    // Filtering before the map, not after. The old order called
+    // community.toFixed(1) for every axis and only then dropped the ones with
+    // no prose, so a painting missing both the text and the community score
+    // threw and blanked the entire deep dive. Every painting in the set has all
+    // five today, which is exactly why nobody noticed.
+    ...ADVANCED_AXES.filter((axis) => p.story.axesText[axis.id]).map((axis) => {
       const community = p.community.axes[axis.id];
       const you = userRating.advanced[axis.id];
+      const hasCommunity = Number.isFinite(community);
       return {
         title: axis.title,
         text: p.story.axesText[axis.id],
-        compare:
-          you === undefined
+        compare: !hasCommunity
+          ? you === undefined ? '' : `You ${you}`
+          : you === undefined
             ? `Crowd ${community.toFixed(1)}`
             : `You ${you} · Crowd ${community.toFixed(1)}`,
-        diverges: you !== undefined && Math.abs(you - community) >= 2.5
+        diverges: you !== undefined && hasCommunity && Math.abs(you - community) >= DIVERGENT_AXIS
       };
     })
   ];
@@ -699,13 +1009,13 @@ function renderAxisSections(p, userRating) {
   els.revAxisSection.innerHTML = sections
     .filter((s) => s.text)
     .map(
-      (s) => `
+      (s) => html`
       <div class="reveal__axis-item">
         <div class="reveal__axis-header">
-          <span class="reveal__axis-title">${escapeHtml(s.title)}</span>
-          ${s.compare ? `<span class="reveal__axis-avg${s.diverges ? ' is-hot' : ''}">${escapeHtml(s.compare)}</span>` : ''}
+          <span class="reveal__axis-title">${s.title}</span>
+          ${s.compare ? raw(html`<span class="reveal__axis-avg${s.diverges ? ' is-hot' : ''}">${s.compare}</span>`) : ''}
         </div>
-        <p class="reveal__axis-text">${highlightArtist(s.text, p.artist)}</p>
+        <p class="reveal__axis-text">${raw(highlightArtist(s.text, p.artist))}</p>
       </div>`
     )
     .join('');
@@ -726,9 +1036,7 @@ function renderCredit(p) {
     return;
   }
   const who = c.author && c.author !== p.artist ? `${c.author}, ` : '';
-  els.revCredit.innerHTML =
-    `Image: ${escapeHtml(who)}${escapeHtml(c.license)} via ` +
-    `<a href="${escapeHtml(c.source)}" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>`;
+  els.revCredit.innerHTML = html`Image: ${who}${c.license} via <a href="${safeUrl(c.source)}" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>`;
 }
 
 function renderHistogram(dist, userRating) {
@@ -787,7 +1095,7 @@ function renderHistogram(dist, userRating) {
 
 function handleNext() {
   // Same self-clearing guard: a double-click on Next must not skip a painting.
-  if (!screens.reveal.classList.contains('active')) return;
+  if (state.screen !== 'reveal') return;
   state.currentIndex++;
 
   if (state.currentIndex >= state.deck.length) {
@@ -816,13 +1124,14 @@ function lifetimeEntries() {
   return Object.entries(state.profile.ratings).map(([paintingId, r]) => ({
     paintingId,
     primary: r.primary,
-    advanced: r.advanced || {}
+    advanced: r.advanced || {},
+    seenBefore: typeof r.seenBefore === 'boolean' ? r.seenBefore : null
   }));
 }
 
 function computeTasteProfile(entries) {
   const rated = entries
-    .map((e) => ({ ...e, painting: window.PAINTINGS_DATA.find((p) => p.id === e.paintingId) }))
+    .map((e) => ({ ...e, painting: paintingById(e.paintingId) }))
     .filter((e) => e.painting);
 
   if (!rated.length) return null;
@@ -831,26 +1140,29 @@ function computeTasteProfile(entries) {
   const crowd = rated.map((e) => e.painting.community.average);
   const critics = rated.map((e) => e.painting.criticRating);
   const gaps = rated.map((e, i) => you[i] - crowd[i]);
+  const meanGap = mean(gaps);
 
   const rCrowd = pearson(you, crowd);
   const rCritic = pearson(you, critics);
 
-  // Movement and era need enough samples per group to say anything.
   const byMovement = {};
   rated.forEach((e) => {
     const m = e.painting.movement;
     (byMovement[m] = byMovement[m] || []).push(e.primary);
   });
-  const movements = Object.entries(byMovement)
-    .filter(([, xs]) => xs.length >= 2)
+  const movementGroups = Object.entries(byMovement)
     .map(([name, xs]) => ({ name, score: mean(xs), n: xs.length }))
     .sort((a, b) => b.score - a.score);
+  const movements = movementGroups.filter((m) => m.n >= MIN_PER_MOVEMENT);
+  // How close the next group is to qualifying, so the card can say what it is
+  // waiting for instead of just not appearing.
+  const nextMovement = movementGroups
+    .filter((m) => m.n < MIN_PER_MOVEMENT)
+    .sort((a, b) => b.n - a.n)[0] || null;
 
-  const years = rated.map((e) => parseInt(String(e.painting.year).replace(/\D/g, '').slice(0, 4), 10));
-  const eraR = pearson(
-    you.filter((_, i) => Number.isFinite(years[i])),
-    years.filter(Number.isFinite)
-  );
+  const years = rated.map((e) => parseYear(e.painting.year));
+  const eraYears = years.filter((y) => Number.isFinite(y));
+  const eraR = pearson(you.filter((_, i) => Number.isFinite(years[i])), eraYears);
 
   // Axis lean: how far above or below your own primary score you pushed each
   // axis. Positive means that dimension is what you actually reward.
@@ -859,39 +1171,70 @@ function computeTasteProfile(entries) {
       .filter((e) => e.advanced && e.advanced[axis.id] !== undefined)
       .map((e) => e.advanced[axis.id] - e.primary);
     return { id: axis.id, label: axis.label, lean: deltas.length ? mean(deltas) : null, n: deltas.length };
-  }).filter((a) => a.lean !== null);
+  }).filter((a) => a.lean !== null && a.n >= MIN_PER_AXIS);
 
   const hottest = rated.reduce((best, e) => {
     const gap = Math.abs(e.primary - e.painting.community.average);
     return !best || gap > best.gap ? { entry: e, gap } : best;
   }, null);
 
+  // Recognition premium: the one number here that owes nothing to the authored
+  // crowd. It compares the user against themselves.
+  const knew = rated.filter((e) => e.seenBefore === true).map((e) => e.primary);
+  const didnt = rated.filter((e) => e.seenBefore === false).map((e) => e.primary);
+  const recognition = {
+    knew: knew.length,
+    didnt: didnt.length,
+    answered: knew.length + didnt.length,
+    premium: knew.length && didnt.length ? mean(knew) - mean(didnt) : null
+  };
+
   return {
     n: rated.length,
     average: mean(you),
-    meanGap: mean(gaps),
+    meanGap,
     meanAbsGap: mean(gaps.map(Math.abs)),
+    // Spread around your OWN level, which is what "contrarian" actually means.
+    // meanAbsGap cannot tell disagreement apart from marking everything low:
+    // crowd averages here run 3.2 to 9.4 and skew high, so a rater who honestly
+    // gives everything a flat 6 scores about 2 on meanAbsGap while disagreeing
+    // with nobody about anything, and used to be labelled The Contrarian for it.
+    gapSpread: mean(gaps.map((g) => Math.abs(g - meanGap))),
     rCrowd,
     rCritic,
     movements,
+    nextMovement,
     eraR,
     axisLean: axisLean.sort((a, b) => b.lean - a.lean),
     hottest,
+    recognition,
     rated
   };
 }
 
+/**
+ * Roughly how far apart two correlations have to be on this sample before the
+ * difference is worth a sentence.
+ *
+ * This is a guard, not a significance test. rCritic and rCrowd are correlations
+ * of the same ratings against two columns that are themselves correlated, so the
+ * sampling variance of their difference is large and a fixed 0.15 cutoff was
+ * firing on noise after a single ten-painting round.
+ */
+const correlationMargin = (n) => Math.max(0.15, 1.2 / Math.sqrt(Math.max(1, n - 3)));
+
 function archetypeFor(t) {
-  if (t.n < 3) {
+  if (t.n < MIN_FOR_ARCHETYPE) {
+    const left = MIN_FOR_ARCHETYPE - t.n;
     return {
-      name: 'Not enough data yet',
-      desc: 'Rate a few more and this turns into something worth reading.'
+      name: 'Still looking',
+      desc: `${left} more painting${left === 1 ? '' : 's'} and this becomes a label worth putting on you. Four ratings can say a lot about four paintings and almost nothing about a person.`
     };
   }
-  if (t.meanAbsGap >= 2.2) {
+  if (t.gapSpread >= CONTRARIAN_SPREAD) {
     return {
       name: 'The Contrarian',
-      desc: `Your scores land an average of ${t.meanAbsGap.toFixed(1)} points away from the consensus. You are not reading the room, which is the whole point of rating blind.`
+      desc: `Your scores scatter ${t.gapSpread.toFixed(1)} points around your own baseline rather than tracking the consensus up and down. You are not reading the room, which is the whole point of rating blind.`
     };
   }
   // Level before ordering. Correlation only describes how you rank paintings,
@@ -899,28 +1242,39 @@ function archetypeFor(t) {
   // with the crowd and would otherwise be labelled a Populist, which buries
   // the far more obvious fact that they are generous. Critic vs Populist is
   // reserved for raters whose level is roughly calibrated.
-  if (t.meanGap > 1.0) {
+  if (t.meanGap > LEVEL_GAP) {
     return {
       name: 'The Enthusiast',
       desc: `You rate ${t.meanGap.toFixed(1)} points above the crowd on average. Generous, or possibly just having a good time.`
     };
   }
-  if (t.meanGap < -1.0) {
+  if (t.meanGap < -LEVEL_GAP) {
     return {
       name: 'The Hard Marker',
       desc: `You rate ${Math.abs(t.meanGap).toFixed(1)} points below the crowd on average. Nothing is quite good enough, and a ten from you would mean something.`
     };
   }
-  if (t.rCritic !== null && t.rCrowd !== null && t.rCritic - t.rCrowd > 0.15) {
+
+  const canOrder = t.n >= MIN_FOR_CORRELATION && t.rCritic !== null && t.rCrowd !== null;
+  const margin = correlationMargin(t.n);
+
+  if (canOrder && t.rCritic - t.rCrowd > margin) {
     return {
       name: 'The Critic',
       desc: 'Your ordering tracks the critical consensus more closely than the popular one. You reward the works that reward study.'
     };
   }
-  if (t.rCritic !== null && t.rCrowd !== null && t.rCrowd - t.rCritic > 0.15) {
+  if (canOrder && t.rCrowd - t.rCritic > margin) {
     return {
       name: 'The Populist',
       desc: 'Your ordering tracks the crowd more closely than the critics. You like what is likeable, and you are unembarrassed about it.'
+    };
+  }
+  if (!canOrder) {
+    const left = Math.max(1, MIN_FOR_CORRELATION - t.n);
+    return {
+      name: 'The Level Head',
+      desc: `Your scores sit close to consensus in level. Whether you order paintings like a critic or like the public needs about ${left} more rating${left === 1 ? '' : 's'} before it is worth claiming either way.`
     };
   }
   return {
@@ -929,75 +1283,113 @@ function archetypeFor(t) {
   };
 }
 
+/**
+ * The taste profile, as cards.
+ *
+ * Every card here either clears a threshold in the constants block at the top of
+ * this file or renders as a "pending" card that names what it is still waiting
+ * for. Nothing is silently withheld and nothing is asserted off a sample that
+ * cannot carry it. Before this the era card fired at r > 0.25 on as few as three
+ * paintings and told people they would have been happier before 1800.
+ *
+ * `body` may contain markup and is injected raw by the caller, so anything from
+ * the data has to go through the html tag here.
+ */
 function buildProfileCards(t) {
   const cards = [];
+  const pending = (label, waiting) => ({ label, value: 'Not yet', body: escapeHtml(waiting), pending: true });
 
-  if (t.hottest && t.hottest.gap >= 1.5) {
+  if (t.hottest && t.hottest.gap >= HOT_TAKE_GAP) {
     const e = t.hottest.entry;
     const above = e.primary > e.painting.community.average;
     cards.push({
       label: 'Your hottest take',
       value: `${e.primary} / 10`,
-      body: `You gave <strong>${escapeHtml(e.painting.title)}</strong> a ${e.primary} where the crowd settled on ${e.painting.community.average.toFixed(1)}. That is ${t.hottest.gap.toFixed(1)} points ${above ? 'above' : 'below'} everyone else.`,
+      body: html`You gave <strong>${e.painting.title}</strong> a ${e.primary} where the crowd settled on ${e.painting.community.average.toFixed(1)}. That is ${t.hottest.gap.toFixed(1)} points ${above ? 'above' : 'below'} everyone else.`,
       image: e.painting.image
     });
+  } else if (t.hottest) {
+    cards.push(pending('Your hottest take', 'You have not disagreed with the crowd by more than a point and a half yet. Keep going and something will give.'));
   }
 
-  if (t.rCritic !== null && t.rCrowd !== null) {
-    const spread = Math.abs(t.rCritic - t.rCrowd);
-    const numbers = `Your ranking correlates ${t.rCritic.toFixed(2)} with critical opinion and ${t.rCrowd.toFixed(2)} with popular opinion.`;
-
+  const margin = correlationMargin(t.n);
+  if (t.n < MIN_FOR_CORRELATION || t.rCritic === null || t.rCrowd === null) {
+    const left = Math.max(1, MIN_FOR_CORRELATION - t.n);
+    cards.push(pending('Critics or crowd', `Comparing your ordering against critics and the public needs ${left} more rating${left === 1 ? '' : 's'}. A correlation on this few paintings would be a coin flip with two decimal places on it.`));
+  } else if (t.rCritic < 0 && t.rCrowd < 0) {
     // Picking the larger of two negative correlations and calling it a lean
     // would be a lie: someone anti-correlated with both is not siding with
     // either, they are inverting the whole received order.
-    if (t.rCritic < 0 && t.rCrowd < 0) {
-      cards.push({
-        label: 'Critics or crowd',
-        value: 'Neither',
-        body: `You run against both. ${numbers} An ordering that inverts the received one this cleanly is hard to produce by accident.`
-      });
-    } else {
-      cards.push({
-        label: 'Critics or crowd',
-        value: t.rCritic > t.rCrowd ? 'Critics' : 'Crowd',
-        body:
-          spread < 0.08
-            ? 'You track critics and the public about equally, which usually means you are rating the paintings rather than the reputations.'
-            : numbers
-      });
-    }
+    cards.push({
+      label: 'Critics or crowd',
+      value: 'Neither',
+      body: html`You run against both. Your ranking correlates ${t.rCritic.toFixed(2)} with critical opinion and ${t.rCrowd.toFixed(2)} with popular opinion. An ordering that inverts the received one this cleanly is hard to produce by accident.`
+    });
+  } else if (Math.abs(t.rCritic - t.rCrowd) < margin) {
+    cards.push({
+      label: 'Critics or crowd',
+      value: 'Both, about equally',
+      body: html`You correlate ${t.rCritic.toFixed(2)} with critics and ${t.rCrowd.toFixed(2)} with the public, which on ${t.n} paintings is too close to call a lean. That usually means you are rating the paintings rather than the reputations.`
+    });
+  } else {
+    cards.push({
+      label: 'Critics or crowd',
+      value: t.rCritic > t.rCrowd ? 'Critics' : 'Crowd',
+      body: html`Your ranking correlates ${t.rCritic.toFixed(2)} with critical opinion and ${t.rCrowd.toFixed(2)} with popular opinion.`
+    });
   }
 
-  if (t.movements.length >= 2) {
+  if (t.movements.length >= MIN_MOVEMENTS) {
     const top = t.movements[0];
     const bottom = t.movements[t.movements.length - 1];
     cards.push({
       label: 'Where your taste sits',
-      value: escapeHtml(top.name),
-      body: `You averaged ${top.score.toFixed(1)} across ${top.n} ${escapeHtml(top.name)} works, and ${bottom.score.toFixed(1)} on ${escapeHtml(bottom.name)}.`
+      value: top.name,
+      body: html`You averaged ${top.score.toFixed(1)} across ${top.n} ${top.name} works, and ${bottom.score.toFixed(1)} across ${bottom.n} ${bottom.name}.`
     });
+  } else if (t.nextMovement) {
+    const need = MIN_PER_MOVEMENT - t.nextMovement.n;
+    cards.push(pending('Where your taste sits', `${need} more ${t.nextMovement.name} painting${need === 1 ? '' : 's'} and this can say something. A movement needs ${MIN_PER_MOVEMENT} before an average means more than the individual works in it.`));
   }
 
-  if (t.eraR !== null && Math.abs(t.eraR) > 0.25) {
+  if (t.eraR !== null && t.n >= MIN_FOR_CORRELATION && Math.abs(t.eraR) > ERA_R) {
     cards.push({
       label: 'Your century',
       value: t.eraR > 0 ? 'The moderns' : 'The old masters',
-      body:
-        t.eraR > 0
-          ? 'Your scores rise with the calendar. The closer a work sits to the present, the more you like it.'
-          : 'Your scores fall as the calendar advances. You would have been happier before 1800.'
+      body: html`Your scores ${t.eraR > 0 ? 'rise' : 'fall'} as the calendar advances, at ${Math.abs(t.eraR).toFixed(2)} correlation across ${t.n} paintings. ${t.eraR > 0 ? 'The closer a work sits to the present, the more you like it.' : 'The older it is, the better you treat it.'}`
     });
+  } else if (t.n >= MIN_FOR_CORRELATION) {
+    cards.push(pending('Your century', 'Your scores do not track the calendar in either direction. Either you genuinely do not care when something was painted, or the effect is smaller than this many paintings can detect.'));
   }
 
-  if (t.axisLean.length >= 2) {
+  if (t.axisLean.length >= MIN_AXES) {
     const top = t.axisLean[0];
     const bottom = t.axisLean[t.axisLean.length - 1];
     cards.push({
       label: 'What you reward',
-      value: escapeHtml(top.label),
-      body: `Across the axes you scored, you pushed <strong>${escapeHtml(top.label)}</strong> ${top.lean >= 0 ? 'up' : 'down'} ${Math.abs(top.lean).toFixed(1)} points relative to your own overall score, and <strong>${escapeHtml(bottom.label)}</strong> ${bottom.lean >= 0 ? 'up' : 'down'} ${Math.abs(bottom.lean).toFixed(1)}.`,
+      value: top.label,
+      body: html`Across the axes you scored, you pushed <strong>${top.label}</strong> ${top.lean >= 0 ? 'up' : 'down'} ${Math.abs(top.lean).toFixed(1)} points relative to your own overall score, and <strong>${bottom.label}</strong> ${bottom.lean >= 0 ? 'up' : 'down'} ${Math.abs(bottom.lean).toFixed(1)}.`,
       bars: t.axisLean
     });
+  } else {
+    cards.push(pending('What you reward', `Open the advanced axes while you rate. Once ${MIN_AXES} of them have ${MIN_PER_AXIS} ratings each, this works out which dimension you are actually responding to.`));
+  }
+
+  // The only card that does not depend on the authored crowd at all.
+  const r = t.recognition;
+  if (r.premium !== null && r.knew >= MIN_PER_AXIS && r.didnt >= MIN_PER_AXIS) {
+    const rounded = Math.abs(r.premium);
+    cards.push({
+      label: 'Recognition premium',
+      value: fmtSigned(r.premium),
+      body:
+        rounded < 0.5
+          ? html`You score paintings you already knew within half a point of ones you did not. Whatever you are responding to, it is not familiarity.`
+          : html`You score works you had seen before ${rounded.toFixed(1)} points ${r.premium > 0 ? 'higher' : 'lower'} than works you had not. ${r.premium > 0 ? 'Some of what feels like taste is recognition.' : 'Novelty is doing real work for you, which is rarer than the other way round.'}`
+    });
+  } else {
+    const need = Math.max(MIN_PER_AXIS - r.knew, MIN_PER_AXIS - r.didnt);
+    cards.push(pending('Recognition premium', `Answer "had you seen this before?" on ${need} more painting${need === 1 ? '' : 's'} in each direction and this compares how you treat the familiar against the new. It is the one measure here that does not involve anyone else's opinion.`));
   }
 
   return cards;
@@ -1005,29 +1397,67 @@ function buildProfileCards(t) {
 
 // --- Summary screen ---
 
-function renderSummaryScreen() {
-  const t = computeTasteProfile(lifetimeEntries());
-  if (!t) return;
+/**
+ * One computed profile, shared by the summary, the share text and the canvas
+ * card.
+ *
+ * All three used to call computeTasteProfile(lifetimeEntries()) from scratch,
+ * and all three then wrote the hottest-take sentence in three different
+ * wordings, so the PNG, the clipboard and the screen could disagree about what
+ * the user's own biggest disagreement was.
+ */
+let profileViewCache = null;
 
-  const archetype = archetypeFor(t);
+function invalidateProfileView() {
+  profileViewCache = null;
+}
+
+function profileView() {
+  if (!profileViewCache) {
+    const t = computeTasteProfile(lifetimeEntries());
+    profileViewCache = t
+      ? { t, archetype: archetypeFor(t), cards: buildProfileCards(t), hottest: hottestTakeLine(t) }
+      : null;
+  }
+  return profileViewCache;
+}
+
+/** The one sentence three renderers all need. */
+function hottestTakeLine(t) {
+  if (!t.hottest || t.hottest.gap < HOT_TAKE_GAP) return null;
+  const e = t.hottest.entry;
+  return `${e.primary}/10 for ${e.painting.title}, where everyone else says ${e.painting.community.average.toFixed(1)}`;
+}
+
+function renderSummaryScreen() {
+  const view = profileView();
+
+  // Used to early-return and leave whatever was on screen before, which is
+  // reachable: erase, undo, erase again.
+  if (!view) {
+    renderEmptySummary('Nothing rated yet', 'Rate a round and this fills in.');
+    return;
+  }
+
+  const { t, archetype, cards } = view;
   els.archetypeName.textContent = archetype.name;
   els.archetypeDesc.textContent = archetype.desc;
 
   els.sumAvg.textContent = t.average.toFixed(1);
-  els.sumGap.textContent = `${t.meanGap >= 0 ? '+' : ''}${t.meanGap.toFixed(1)}`;
+  els.sumGap.textContent = fmtSigned(t.meanGap);
   els.sumGap.classList.toggle('is-negative', t.meanGap < 0);
   els.sumRated.textContent = `${t.n}`;
 
-  els.profileCards.innerHTML = buildProfileCards(t)
+  els.profileCards.innerHTML = cards
     .map(
-      (c) => `
-      <div class="profile-card">
-        ${c.image ? `<img class="profile-card__thumb" src="${escapeHtml(c.image)}" alt="">` : ''}
+      (c) => html`
+      <div class="profile-card${c.pending ? ' is-pending' : ''}">
+        ${c.image ? raw(html`<img class="profile-card__thumb" src="${safeUrl(c.image)}" alt="">`) : ''}
         <div class="profile-card__body">
           <div class="profile-card__label">${c.label}</div>
           <div class="profile-card__value">${c.value}</div>
-          <p class="profile-card__text">${c.body}</p>
-          ${c.bars ? renderAxisBars(c.bars) : ''}
+          <p class="profile-card__text">${raw(c.body)}</p>
+          ${c.bars ? raw(renderAxisBars(c.bars)) : ''}
         </div>
       </div>`
     )
@@ -1038,20 +1468,37 @@ function renderSummaryScreen() {
   resetUndoButton();
 }
 
+function renderEmptySummary(name, desc) {
+  els.archetypeName.textContent = name;
+  els.archetypeDesc.textContent = desc;
+  els.sumAvg.textContent = '-';
+  els.sumGap.textContent = '-';
+  els.sumGap.classList.remove('is-negative');
+  els.sumRated.textContent = '0';
+  els.profileCards.innerHTML = '';
+  els.sumList.innerHTML = '';
+}
+
+/**
+ * Bars are scaled to the largest lean present, with a floor of 1 point so a
+ * profile whose leans are all tiny does not render them as dramatic. The floor
+ * means the same bar length means different things for different users, which
+ * is why the signed number is always printed beside it.
+ */
 function renderAxisBars(bars) {
   const scale = Math.max(1, ...bars.map((b) => Math.abs(b.lean)));
   return `<div class="axis-bars">${bars
     .map((b) => {
       const pct = (Math.abs(b.lean) / scale) * 50;
       const positive = b.lean >= 0;
-      return `
+      return html`
         <div class="axis-bars__row">
-          <span class="axis-bars__label">${escapeHtml(b.label)}</span>
+          <span class="axis-bars__label">${b.label}</span>
           <span class="axis-bars__track">
             <span class="axis-bars__fill${positive ? '' : ' is-negative'}"
-                  style="width:${pct}%; ${positive ? 'left:50%' : `left:${50 - pct}%`}"></span>
+                  style="width:${pct.toFixed(2)}%; left:${(positive ? 50 : 50 - pct).toFixed(2)}%"></span>
           </span>
-          <span class="axis-bars__value">${b.lean >= 0 ? '+' : ''}${b.lean.toFixed(1)}</span>
+          <span class="axis-bars__value">${fmtSigned(b.lean)}</span>
         </div>`;
     })
     .join('')}</div>`;
@@ -1064,23 +1511,23 @@ function renderRoundList() {
     : Object.entries(state.profile.ratings).map(([paintingId, r]) => ({ paintingId, primary: r.primary }));
 
   const rows = source
-    .map((r) => ({ r, p: window.PAINTINGS_DATA.find((x) => x.id === r.paintingId) }))
+    .map((r) => ({ r, p: paintingById(r.paintingId) }))
     .filter((x) => x.p)
     .sort((a, b) => b.r.primary - a.r.primary);
 
   els.sumList.innerHTML = rows
     .map(({ r, p }) => {
       const gap = r.primary - p.community.average;
-      return `
-      <div class="summary__painting-row">
-        <img class="summary__painting-thumb" src="${escapeHtml(p.image)}" alt="">
+      return html`
+      <li class="summary__painting-row">
+        <img class="summary__painting-thumb" src="${safeUrl(p.image)}" alt="">
         <div class="summary__painting-info">
-          <div class="summary__painting-title">${escapeHtml(p.title)}</div>
-          <div class="summary__painting-artist">${escapeHtml(p.artist)}</div>
+          <div class="summary__painting-title">${p.title}</div>
+          <div class="summary__painting-artist">${p.artist}</div>
         </div>
-        <div class="summary__painting-gap">${gap >= 0 ? '+' : ''}${gap.toFixed(1)}</div>
+        <div class="summary__painting-gap">${fmtSigned(gap)}</div>
         <div class="summary__painting-rating ${ratingColorClass(r.primary)}">${r.primary}</div>
-      </div>`;
+      </li>`;
     })
     .join('');
 }
@@ -1095,22 +1542,20 @@ function ratingColorClass(val) {
 // --- Share ---
 
 function buildShareText() {
-  const t = computeTasteProfile(lifetimeEntries());
-  if (!t) return 'Connoisseurd 🎨';
+  const view = profileView();
+  if (!view) return 'Connoisseurd 🎨';
 
-  const a = archetypeFor(t);
+  const { t, archetype, hottest } = view;
   const lines = [
     'Connoisseurd 🎨',
-    a.name,
+    archetype.name,
     `Average ${t.average.toFixed(1)} · ${Math.abs(t.meanGap).toFixed(1)} ${t.meanGap >= 0 ? 'above' : 'below'} the crowd`
   ];
 
-  if (t.hottest && t.hottest.gap >= 1.5) {
-    const e = t.hottest.entry;
-    lines.push(`Hottest take: ${e.primary}/10 for ${e.painting.title} (crowd says ${e.painting.community.average.toFixed(1)})`);
-  }
+  if (hottest) lines.push(`Hottest take: ${hottest}`);
   if (t.movements.length) lines.push(`Best on: ${t.movements[0].name}`);
   if (t.axisLean.length) lines.push(`Rewards: ${t.axisLean[0].label}`);
+  if (t.recognition.premium !== null) lines.push(`Recognition premium: ${fmtSigned(t.recognition.premium)}`);
   lines.push(`${t.n} paintings rated blind`);
 
   return lines.join('\n');
@@ -1209,7 +1654,7 @@ function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
   return y;
 }
 
-function drawProfileCard(t, archetype) {
+function drawProfileCard(t, archetype, hottest) {
   const c = cardPalette();
   const canvas = document.createElement('canvas');
   canvas.width = CARD.w;
@@ -1244,7 +1689,7 @@ function drawProfileCard(t, archetype) {
   const statY = CARD.h - CARD.pad - 108;
   const stats = [
     ['AVERAGE', t.average.toFixed(1)],
-    ['VS CROWD', `${t.meanGap >= 0 ? '+' : ''}${t.meanGap.toFixed(1)}`],
+    ['VS CROWD', fmtSigned(t.meanGap)],
     ['RATED', String(t.n)]
   ];
   if (t.axisLean.length) stats.push(['REWARDS', t.axisLean[0].label]);
@@ -1265,42 +1710,35 @@ function drawProfileCard(t, archetype) {
   });
   ctx.textAlign = 'left';
 
-  if (t.hottest && t.hottest.gap >= 1.5) {
-    const e = t.hottest.entry;
+  if (hottest) {
     ctx.font = '400 22px Inter, sans-serif';
     ctx.fillStyle = c.muted;
-    wrapText(
-      ctx,
-      `Hottest take: ${e.primary}/10 for ${e.painting.title}, where everyone else says ${e.painting.community.average.toFixed(1)}`,
-      CARD.pad,
-      statY - 34,
-      CARD.w - CARD.pad * 2,
-      30,
-      1
-    );
+    wrapText(ctx, `Hottest take: ${hottest}`, CARD.pad, statY - 34, CARD.w - CARD.pad * 2, 30, 1);
   }
 
   return canvas;
 }
 
 async function handleShareImage() {
-  const t = computeTasteProfile(lifetimeEntries());
-  if (!t) return;
+  const view = profileView();
+  if (!view) return;
 
-  const canvas = drawProfileCard(t, archetypeFor(t));
-  if (!canvas) {
-    els.btnShareImage.textContent = 'Could not draw the card';
-    return;
-  }
-
-  // Fonts may not have finished loading the first time this runs, which would
-  // silently render the card in a fallback face.
+  // Awaiting the fonts has to happen before the draw, not after. The old order
+  // did every fillText first and then waited, which defeated the exact thing
+  // the wait was added for: the first card of a session rendered in a fallback
+  // face, and only a second click produced the real one.
   if (document.fonts && document.fonts.ready) {
     try {
       await document.fonts.ready;
     } catch (e) {
       /* proceed with whatever is loaded */
     }
+  }
+
+  const canvas = drawProfileCard(view.t, view.archetype, view.hottest);
+  if (!canvas) {
+    els.btnShareImage.textContent = 'Could not draw the card';
+    return;
   }
 
   const done = (ok) => {
@@ -1337,6 +1775,7 @@ function handleReset() {
   if (state.undoSnapshot) {
     state.profile = state.undoSnapshot;
     storage.write(state.profile);
+    invalidateProfileView();
     resetUndoButton();
     renderSummaryScreen();
     return;
@@ -1345,18 +1784,14 @@ function handleReset() {
   state.undoSnapshot = JSON.parse(JSON.stringify(state.profile));
   const theme = state.profile.theme;
   state.profile = { ...emptyProfile(), theme };
+  state.roundRatings = [];
   storage.write(state.profile);
+  invalidateProfileView();
 
   els.btnReset.textContent = 'Undo erase';
   els.btnReset.classList.add('is-undo');
 
-  els.archetypeName.textContent = 'Profile erased';
-  els.archetypeDesc.textContent = 'Nothing is saved. Undo above, or start a fresh round.';
-  els.sumAvg.textContent = '-';
-  els.sumGap.textContent = '-';
-  els.sumRated.textContent = '0';
-  els.profileCards.innerHTML = '';
-  els.sumList.innerHTML = '';
+  renderEmptySummary('Profile erased', 'Nothing is saved. Undo above, or start a fresh round.');
 }
 
 // --- Test surface ---
@@ -1369,17 +1804,31 @@ if (typeof window !== 'undefined') {
     ADVANCED_AXES,
     ROUND_SIZE,
     STORAGE_KEY,
+    MIN_FOR_ARCHETYPE,
+    MIN_FOR_CORRELATION,
+    MIN_PER_MOVEMENT,
+    MIN_PER_AXIS,
     pearson,
-    percentileBelow,
+    percentileRank,
+    parseYear,
+    escapeHtml,
+    safeUrl,
+    html,
+    raw,
     computeTasteProfile,
     archetypeFor,
     buildProfileCards,
     buildShareText,
     drawProfileCard,
+    profileView,
+    invalidateProfileView,
     lifetimeEntries,
     buildDeck,
+    switchScreen,
     highlightArtist,
-    loadProfile
+    loadProfile,
+    handleLockIn,
+    recordRecognition
   };
 }
 

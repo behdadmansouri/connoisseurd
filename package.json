@@ -1,8 +1,12 @@
 {
   "name": "connoisseurd",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Blind-rate famous paintings, then find out what your taste says about you.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node tests/test.js",
     "data": "node scripts/generate_data.js",

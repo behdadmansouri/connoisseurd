@@ -1,5 +1,45 @@
 # Completed work
 
+## v0.7 (2026-08-08)
+
+The "confidence is part of the claim" release. Came out of a full critique that
+found the taste profile, which is the entire promised payoff, manufacturing
+self-knowledge from noise. See [[taste_profile_statistics]] for the model.
+
+- **Philosophy.** Added the principle to `docs/requirements.md` and derived
+  everything else from it. Also stopped the about panel calling the authored
+  community numbers "what everyone else gave it", which was the app's one
+  actively misleading sentence.
+- **Statistics.** Midrank percentiles (a perfect 10 on Starry Night used to read
+  "kinder than 46% of voters" because ties counted against you); signed year
+  parsing (the Egyptian tomb painting was entering the era correlation as +1350
+  AD); real sample gates on every card with a "still waiting" state instead of
+  silence; the Contrarian test moved from `meanAbsGap` to spread around the
+  rater's own level.
+- **The recognition axis.** One optional post-reveal question, "had you seen
+  this before?", giving a recognition premium. The only measure in the app that
+  does not depend on the authored crowd. Needed a storage migration, since
+  `loadProfile` previously discarded any profile whose version it did not know.
+- **Structure.** `state.screen` is the single routing source, replacing four
+  guards that read `classList.contains('active')`. One memoized profile view
+  model replaced three separate recomputations that each worded the hottest take
+  differently. An escaping `` html`` `` tag replaced escaping split across call
+  sites. A `paintingById` index replaced three linear scans, one of them inside
+  a slider input handler.
+- **Accessibility.** `inert` on inactive screens: the whole app had been a
+  tab-order trap where the landing screen's Tab order walked through "Erase my
+  profile". Focus now moves on every screen change, the reveal is announced, and
+  the summary has keyboard support. Digits no longer hijack the primary slider
+  while an advanced axis has focus.
+- **Bugs.** Double lock-in (see [[double_lock_in]]); `transitionend` firing on
+  the wrong property and snapping the deep dive open; the share card drawing
+  before the fonts loaded, which defeated the wait added for exactly that; a
+  broken image poisoning the `alt` text for the rest of the round; the deep dive
+  having no way to close once open.
+- **Shipping.** README, LICENSE, favicon, theme-color, og tags, `<noscript>`, CI.
+- Test suite from 64 checks to 97, including the keyboard paths, which had been
+  entirely uncovered.
+
 ## v0.6 (2026-07-29)
 
 - Grew the set from 23 to 40 paintings. Chosen to widen what the taste profile
