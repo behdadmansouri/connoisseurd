@@ -22,10 +22,19 @@ asset (`style.css`, `data/paintings.js`, `assets/fonts.css`, the og:image)
 returns 200 on the live origin. **Lesson for next deploy: curl every asset URL
 referenced in `<head>`, not just the page itself.**
 
-A full click-through of the live site (start a round, rate, reveal, reach the
-summary, keyboard path, theme toggle) was still running via an e2e subagent as
-of this note. If it surfaces anything, it'll be a follow-up entry, not an edit
-to this one.
+A full click-through of the live site by an independent e2e subagent (headless
+Chromium, not just curl) confirmed the whole path end to end: Discover loads a
+real decoded JPEG from the deployed origin, rating and lock-in reach the reveal
+with real title/artist/scorecard, a full 10-painting round completed by
+keyboard alone reaches the summary with real content, and the summary
+correctly showed "Where your taste sits" as pending ("2 more Northern
+Renaissance paintings") rather than a stat below its threshold, which is the
+sample-gating behaviour v0.7 exists for, working under a first-time cold
+profile on the live site. Escape from the summary returned to the landing
+screen with persisted progress ("10 of 40 rated"), confirming localStorage
+survives the full flow on the real origin, not just under jsdom. Theme toggle
+re-themed visibly. Zero console errors and zero failed network requests across
+the whole session.
 
 ## v0.7 (2026-08-08)
 
