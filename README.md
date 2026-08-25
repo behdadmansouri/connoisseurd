@@ -63,12 +63,14 @@ paintings. The thresholds all live in one block at the top of `app.js`, and
 
 ## Deploying
 
-Static files. GitHub Pages or Netlify, nothing to build.
+Static files. Deployed at <https://behdadmansouri.github.io/connoisseurd/> via
+GitHub Pages, building from `master`. Nothing to build locally; Pages serves the
+repo as-is.
 
-One manual step: `index.html` carries `og:` tags with a **relative** `og:image`.
-No scraper resolves a relative path without an `og:url`, so rewrite those to
-absolute URLs for your domain, or a shared link unfurls blank. For an app whose
-headline feature is a shareable taste card, that is worth not forgetting.
+The `og:` tags in `index.html` are pinned to that URL. Forking this to a
+different domain means rewriting `og:url` and `og:image` to match, or a shared
+link unfurls blank. For an app whose headline feature is a shareable taste
+card, that is worth not forgetting.
 
 Before any public deploy, run the image pipeline once. Commons files get renamed
 upstream and a rename used to be a silent failure. See `SCHEDULE.md`.

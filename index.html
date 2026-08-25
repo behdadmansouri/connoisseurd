@@ -14,13 +14,14 @@
   <meta name="theme-color" content="#0a0a0c" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
 
-  <!-- Relative og:image. Whoever deploys this has to rewrite these four to
-       absolute URLs: no scraper resolves a relative path without og:url, and
-       the app's headline feature is a shareable card. See README.md. -->
+  <!-- Absolute URLs: no scraper resolves a relative og:image without og:url,
+       and the app's headline feature is a shareable card. If this ever moves
+       off GitHub Pages, these four need rewriting to the new origin. -->
   <meta property="og:type" content="website">
   <meta property="og:title" content="Connoisseurd">
   <meta property="og:description" content="Rate famous paintings blind, then find out what your taste says about you.">
-  <meta property="og:image" content="data/images/the-starry-night.jpg">
+  <meta property="og:url" content="https://behdadmansouri.github.io/connoisseurd/">
+  <meta property="og:image" content="https://behdadmansouri.github.io/connoisseurd/data/images/the-starry-night.jpg">
   <meta name="twitter:card" content="summary_large_image">
 
   <!-- Self-hosted so the app works offline and from file://. See scripts/fetch_fonts.js -->
