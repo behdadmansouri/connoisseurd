@@ -1,7 +1,6 @@
 # TODO: Connoisseurd 🎨
 
 ## ⚡ Next up
-- [ ] **Deploy to GitHub Pages** `S`: nothing to build, just push and flip the Pages setting. One thing first: `index.html` carries a relative `og:image`, which no scraper resolves without an `og:url`. Rewrite the `og:` tags to absolute URLs or shared links unfurl blank, which for an app whose headline feature is a shareable card is the whole point missed.
 - [ ] **The two landing modes are nearly the same deck** `S`: "The Canon" filters on `criticRating >= 8.5`, which matches 34 of 40 paintings, so "Masterpieces only" is 85% of Discover. Raise the cutoff, split on a different axis, or drop the mode. Do not just tune the number without checking what it leaves in.
 
 ## 📋 Backlog

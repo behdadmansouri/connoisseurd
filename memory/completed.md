@@ -1,5 +1,32 @@
 # Completed work
 
+## Deployed (2026-08-25)
+
+Live at <https://behdadmansouri.github.io/connoisseurd/>, public repo
+`behdadmansouri/connoisseurd`, GitHub Pages building from `master` root, CI
+running `npm test` on every push via `.github/workflows/test.yml`.
+
+Before pushing, an independent code-reviewer subagent read the full v0.7 diff
+and found two real, low-severity gaps, both fixed with regression tests before
+merge: a `__proto__` key in a hand-edited localStorage profile could rewrite
+`profile.ratings`' prototype during migration instead of being dropped, and the
+"Where your taste sits" card could vanish outright (instead of reporting
+pending) for a rater whose ratings so far sat in exactly one already-qualifying
+movement with no other movement to compare against.
+
+After the first deploy, `og:image` 404'd: it was pointed at
+`the-starry-night.jpg`, but the painting's id and file are `starry-night`. Found
+by curling the live URL rather than assuming the HTML being 200 meant the whole
+page was correct, fixed, redeployed, and reconfirmed by curl that every core
+asset (`style.css`, `data/paintings.js`, `assets/fonts.css`, the og:image)
+returns 200 on the live origin. **Lesson for next deploy: curl every asset URL
+referenced in `<head>`, not just the page itself.**
+
+A full click-through of the live site (start a round, rate, reveal, reach the
+summary, keyboard path, theme toggle) was still running via an e2e subagent as
+of this note. If it surfaces anything, it'll be a follow-up entry, not an edit
+to this one.
+
 ## v0.7 (2026-08-08)
 
 The "confidence is part of the claim" release. Came out of a full critique that
