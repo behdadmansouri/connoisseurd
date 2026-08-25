@@ -513,6 +513,46 @@ check('the movement card needs MIN_PER_MOVEMENT works in a group', () => {
   assert(full.value === big[0], `top movement should be the one scored 9, got ${full.value}`);
 });
 
+check('the movement card reports pending rather than vanishing when only one movement is rated', () => {
+  // Found in code review: nextMovement is only populated from UNDER-populated
+  // groups, so a rater whose every painting so far lands in one
+  // already-qualifying movement produced neither branch, and the card
+  // disappeared outright instead of saying what it was waiting for.
+  const counts = {};
+  PAINTINGS.forEach((p) => { counts[p.movement] = (counts[p.movement] || 0) + 1; });
+  const solo = Object.keys(counts).find((m) => counts[m] >= C.MIN_PER_MOVEMENT);
+  assert(solo, 'fixture assumption: at least one movement clears MIN_PER_MOVEMENT alone');
+
+  const entries = PAINTINGS.filter((p) => p.movement === solo)
+    .slice(0, C.MIN_PER_MOVEMENT)
+    .map((p) => ({ paintingId: p.id, primary: 7, advanced: {} }));
+  const card = cardNamed(entries, 'Where your taste sits');
+  assert(card !== undefined, 'the card vanished instead of reporting pending');
+  assert(card.pending === true, 'a single movement should not be enough for a comparison');
+  assert(card.body.includes(solo), `pending card should name the one movement rated so far: "${card.body}"`);
+});
+
+check('a corrupted profile with a literal __proto__ rating key is dropped, not merged into the prototype', () => {
+  const KEY = C.STORAGE_KEY;
+  const original = window.localStorage.getItem(KEY);
+
+  window.localStorage.setItem(KEY, JSON.stringify({
+    v: 2,
+    theme: 'system',
+    ratings: JSON.parse(`{"__proto__": {"primary": 9, "advanced": {}}, "${PAINTINGS[0].id}": {"primary": 6, "advanced": {}}}`)
+  }));
+
+  const before = Object.prototype.polluted;
+  const p = C.loadProfile();
+  assert(Object.prototype.polluted === before, 'Object.prototype was reachable through the ratings loop');
+  assert(!Object.getPrototypeOf(p.ratings).primary, 'ratings prototype was rewritten instead of the key being skipped');
+  assert(Object.keys(p.ratings).length === 1, `expected only the real rating, got ${Object.keys(p.ratings)}`);
+  assert(p.ratings[PAINTINGS[0].id].primary === 6, 'the legitimate rating was lost alongside the malicious key');
+
+  if (original === null) window.localStorage.removeItem(KEY);
+  else window.localStorage.setItem(KEY, original);
+});
+
 check('the axis card needs MIN_PER_AXIS ratings on at least two axes', () => {
   const short = rateN(C.MIN_PER_AXIS - 1).map((e) => ({ ...e, advanced: { craft: 9, beauty: 2 } }));
   assert(cardNamed(short, 'What you reward').pending === true, 'axis lean claimed off too few ratings');

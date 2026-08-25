@@ -122,7 +122,11 @@ function loadProfile() {
   if (Number.isFinite(stored.rounds) && stored.rounds >= 0) profile.rounds = stored.rounds;
 
   Object.entries(stored.ratings).forEach(([id, r]) => {
-    if (!r || typeof r !== 'object' || !isRating(r.primary)) return;
+    // JSON.parse can produce an own "__proto__" key, and assigning through it
+    // reaches the inherited accessor and rewrites profile.ratings' prototype
+    // instead of adding an entry. Only reachable by hand-editing localStorage,
+    // but this function's whole job is not trusting that input.
+    if (id === '__proto__' || !r || typeof r !== 'object' || !isRating(r.primary)) return;
 
     const advanced = {};
     ADVANCED_AXES.forEach((axis) => {
@@ -1350,6 +1354,13 @@ function buildProfileCards(t) {
   } else if (t.nextMovement) {
     const need = MIN_PER_MOVEMENT - t.nextMovement.n;
     cards.push(pending('Where your taste sits', `${need} more ${t.nextMovement.name} painting${need === 1 ? '' : 's'} and this can say something. A movement needs ${MIN_PER_MOVEMENT} before an average means more than the individual works in it.`));
+  } else if (t.movements.length === 1) {
+    // Everything rated so far is one already-qualifying movement with nothing
+    // else to compare it against. Without this branch the card vanished
+    // outright, which is exactly the silent omission this whole file exists
+    // to avoid: nextMovement is only populated from under-populated groups, and
+    // there isn't one when every rating landed in a single movement.
+    cards.push(pending('Where your taste sits', `Everything you have rated so far is ${t.movements[0].name}. Rate something outside it and this can compare.`));
   }
 
   if (t.eraR !== null && t.n >= MIN_FOR_CORRELATION && Math.abs(t.eraR) > ERA_R) {
